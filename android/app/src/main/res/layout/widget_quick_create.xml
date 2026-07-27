@@ -1,36 +1,24 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:orientation="horizontal"
-    android:gravity="center"
-    android:padding="10dp"
-    android:background="#1C1C1C"
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Action bar widget. The renderer fills the strip so the number of
+     actions can shrink with the widget's width. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <Button
-        android:id="@+id/qc_note"
-        android:text="Note"
-        android:layout_weight="1"
-        android:layout_width="0dp"
-        android:layout_height="48dp" />
+    <ImageView
+        android:id="@+id/widget_background"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_shape_rounded_xl" />
 
-    <Button
-        android:id="@+id/qc_folder"
-        android:text="Folder"
-        android:layout_weight="1"
-        android:layout_width="0dp"
-        android:layout_height="48dp" />
-
-    <Button
-        android:id="@+id/qc_event"
-        android:text="Event"
-        android:layout_weight="1"
-        android:layout_width="0dp"
-        android:layout_height="48dp" />
-
-    <Button
-        android:id="@+id/qc_sources"
-        android:text="Sources"
-        android:layout_weight="1"
-        android:layout_width="0dp"
-        android:layout_height="48dp" />
-</LinearLayout>
+    <LinearLayout
+        android:id="@+id/quick_actions"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:padding="8dp" />
+</FrameLayout>

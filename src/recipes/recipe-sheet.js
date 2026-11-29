@@ -1,0 +1,424 @@
+// ============================================================
+// YANTA — "Save recipe" sheet
+//
+// Opened from the share sheet (a link, a caption, a screenshot), from
+// the create menu, or from anywhere with a URL. One surface, four states:
+//
+//   ask      no input yet: paste a link or the recipe text
+//   loading  the worker reads the page (or the AI reads, on request)
+//   preview  what will be saved: picture, title, counts, ingredients,
+//            "only the recipe" vs "with description", then Save
+//   failed   the page could not be read: retry, paste text, keep link
+//
+// Lazy chunk: nothing here loads before the user asks for a recipe.
+// ============================================================
+
+import { actionToast, escapeAttr, escapeHtml, lucide, toast } from '../core.js';
+import { t } from '../i18n/index.js';
+import { openSurface } from '../ui/surface.js';
+import { YANTA_CLOUD_BASE_URL } from '../cloud/cloud-api.js';
+import { recipeCounts, urlsInText } from './recipe-parse.js';
+
+import {
+  aiReadRecipe,
+  fetchRecipePreview,
+  findExistingRecipeNote,
+  previewFromText,
+  recipeTitle,
+  saveRecipeNote,
+} from './recipe-import.js';
+
+const MODE_KEY = 'yanta.recipes.mode';
+
+function readMode() {
+  try {
+    return localStorage.getItem(MODE_KEY) === 'full' ? 'full' : 'recipe';
+  } catch {
+    return 'recipe';
+  }
+}
+
+function writeMode(mode) {
+  try {
+    localStorage.setItem(MODE_KEY, mode);
+  } catch {}
+}
+
+function proxiedImage(url) {
+  if (!url) return '';
+  const endpoint = new URL(`${YANTA_CLOUD_BASE_URL}/api/rss/image`);
+  endpoint.searchParams.set('url', url);
+  return endpoint.href;
+}
+
+function minutesLabel(n) {
+  const h = Math.floor(n / 60);
+  const m = n % 60;
+  if (h && m) return t('recipes.duration.hm', { h, m });
+  if (h) return t('recipes.duration.h', { h });
+  return t('recipes.duration.m', { m });
+}
+
+function errorMessage(err) {
+  if (err?.status === 401) return t('recipes.error.signedOut');
+  if (err?.status === 429) return t('recipes.error.limit');
+  if (err?.response?.upstreamStatus === 404) return t('recipes.error.notFound');
+  if (err?.response?.upstreamStatus === 403 || err?.response?.upstreamStatus === 429) return t('recipes.error.blocked');
+  return t('recipes.error.generic');
+}
+
+/**
+ * @param url        a link to read
+ * @param text       shared/pasted text (a caption, a copied recipe)
+ * @param title      a title the share sheet carried
+ * @param imageFile  a shared screenshot/photo — read by the AI
+ */
+export function openRecipeImport({ url = '', text = '', title = '', imageFile = null } = {}) {
+  injectCss();
+
+  const s = openSurface({
+    kind: 'dialog',
+    title: t('recipes.sheetTitle'),
+    width: 520,
+    className: 'yrc',
+    historyId: 'recipe-import',
+    footer: true,
+  });
+
+  let preview = null;
+  let mode = readMode();
+  let busy = false;
+  let pasteOpen = false;
+  let editedTitle = '';
+  let ticket = 0;
+
+  // ---- states ---------------------------------------------------
+
+  const setFoot = (html) => {
+    s.foot.innerHTML = html;
+    s.foot.hidden = !html;
+  };
+
+  const renderLoading = (label) => {
+    s.body.innerHTML = `
+      <div class="yrc-loading" role="status" aria-live="polite">
+        <div class="yrc-skel yrc-skel-img"></div>
+        <div class="yrc-skel yrc-skel-line"></div>
+        <div class="yrc-skel yrc-skel-line short"></div>
+        <p class="ys-dim">${lucide('loader-circle', 14)} ${escapeHtml(label)}</p>
+      </div>`;
+    setFoot(`<button class="btn" type="button" data-cancel>${escapeHtml(t('common.cancel'))}</button>`);
+    s.foot.querySelector('[data-cancel]').addEventListener('click', () => s.close());
+  };
+
+  const renderAsk = (message = '') => {
+    s.body.innerHTML = `
+      ${message ? `<p class="yrc-note is-warn">${lucide('circle-alert', 15)}<span>${escapeHtml(message)}</span></p>` : ''}
+      <label class="yrc-field">
+        <span>${escapeHtml(t('recipes.ask.urlLabel'))}</span>
+        <input type="url" inputmode="url" data-url placeholder="https://…" value="${escapeAttr(url)}" autocomplete="off" spellcheck="false">
+      </label>
+      <p class="ys-dim">${escapeHtml(t('recipes.ask.urlHint'))}</p>
+      <details class="yrc-paste" ${pasteOpen || (!url && text) ? 'open' : ''}>
+        <summary>${escapeHtml(t('recipes.ask.pasteToggle'))}</summary>
+        <textarea data-text rows="7" placeholder="${escapeAttr(t('recipes.ask.pastePlaceholder'))}">${escapeHtml(text)}</textarea>
+      </details>`;
+    setFoot(`
+      <span class="ys-grow"></span>
+      <button class="btn" type="button" data-cancel>${escapeHtml(t('common.cancel'))}</button>
+      <button class="btn primary" type="button" data-go>${escapeHtml(t('recipes.ask.read'))}</button>`);
+
+    const urlInput = s.body.querySelector('[data-url]');
+    const textInput = s.body.querySelector('[data-text]');
+    s.body.querySelector('details').addEventListener('toggle', (e) => { pasteOpen = e.target.open; });
+    s.foot.querySelector('[data-cancel]').addEventListener('click', () => s.close());
+    const go = () => {
+      url = String(urlInput.value || '').trim();
+      text = String(textInput.value || '').trim();
+      if (!url && text) url = urlsInText(text)[0] || '';
+      if (!url && !text) {
+        urlInput.focus();
+        return;
+      }
+      start();
+    };
+    s.foot.querySelector('[data-go]').addEventListener('click', go);
+    urlInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') go();
+    });
+    requestAnimationFrame(() => (url || !text ? urlInput : textInput).focus());
+  };
+
+  const renderFailed = (err) => {
+    s.body.innerHTML = `
+      <p class="yrc-note is-warn">${lucide('circle-alert', 15)}<span>${escapeHtml(errorMessage(err))}</span></p>
+      <p class="ys-dim yrc-url">${escapeHtml(url)}</p>`;
+    setFoot(`
+      <button class="btn" type="button" data-paste>${lucide('clipboard-paste', 15)} ${escapeHtml(t('recipes.ask.pasteToggle'))}</button>
+      <span class="ys-grow"></span>
+      <button class="btn" type="button" data-link>${escapeHtml(t('recipes.saveLinkOnly'))}</button>
+      <button class="btn primary" type="button" data-retry>${escapeHtml(t('recipes.retry'))}</button>`);
+    s.foot.querySelector('[data-retry]').addEventListener('click', start);
+    s.foot.querySelector('[data-paste]').addEventListener('click', () => {
+      pasteOpen = true;
+      renderAsk();
+    });
+    s.foot.querySelector('[data-link]').addEventListener('click', () => {
+      preview = { kind: 'link', url, finalUrl: url, title: '', caption: '', recipe: null, confidence: 'none' };
+      save({ open: false });
+    });
+  };
+
+  const renderPreview = () => {
+    const r = preview.recipe;
+    const counts = recipeCounts(r);
+    const existing = findExistingRecipeNote(preview);
+    const image = r?.images?.[0] || preview.image || '';
+    const caption = String(preview.caption || preview.text || '').trim();
+    const canAi = !r && (caption.length > 40 || imageFile);
+    const name = editedTitle || recipeTitle(preview);
+
+    const facts = [];
+    if (preview.siteName || preview.url) facts.push(escapeHtml(preview.siteName || new URL(preview.url).hostname.replace(/^www\./, '')));
+    if (counts.ingredients) facts.push(escapeHtml(t('recipes.counts.ingredients', { count: counts.ingredients })));
+    if (counts.steps) facts.push(escapeHtml(t('recipes.counts.steps', { count: counts.steps })));
+    if (r?.totalMinutes) facts.push(escapeHtml(minutesLabel(r.totalMinutes)));
+
+    const status = r
+      ? (preview.confidence === 'structured'
+        ? `<p class="yrc-note is-ok">${lucide('circle-check', 15)}<span>${escapeHtml(t('recipes.status.structured'))}</span></p>`
+        : `<p class="yrc-note">${lucide('scan-text', 15)}<span>${escapeHtml(t(preview.via === 'ai' ? 'recipes.status.ai' : 'recipes.status.caption'))}</span></p>`)
+      : `<p class="yrc-note is-warn">${lucide('circle-help', 15)}<span>${escapeHtml(t(imageFile ? 'recipes.status.noneImage' : 'recipes.status.none'))}</span></p>`;
+
+    const ingredientItems = (r?.ingredients || []).flatMap((g) => g.items);
+    const shown = ingredientItems.slice(0, 8);
+
+    s.body.innerHTML = `
+      ${image ? `<div class="yrc-hero"><img alt="" src="${escapeAttr(proxiedImage(image))}" decoding="async" crossorigin="use-credentials" referrerpolicy="no-referrer"></div>` : ''}
+      <input class="yrc-title" data-title value="${escapeAttr(name)}" aria-label="${escapeAttr(t('recipes.titleLabel'))}" maxlength="160">
+      ${facts.length ? `<p class="yrc-facts">${facts.join(' · ')}</p>` : ''}
+      ${status}
+      ${existing ? `
+        <p class="yrc-note">${lucide('bookmark-check', 15)}<span>${escapeHtml(t('recipes.alreadySaved'))}</span>
+          <button class="btn yrc-inline" type="button" data-open-existing>${escapeHtml(t('recipes.open'))}</button></p>` : ''}
+      ${shown.length ? `
+        <section class="yrc-ingredients">
+          <h3 class="ys-section-title">${escapeHtml(t('recipes.md.ingredients'))}</h3>
+          <ul>${shown.map((i) => `<li>${escapeHtml(i)}</li>`).join('')}</ul>
+          ${ingredientItems.length > shown.length ? `<p class="ys-dim">${escapeHtml(t('recipes.more', { count: ingredientItems.length - shown.length }))}</p>` : ''}
+        </section>` : ''}
+      ${!r && caption ? `<p class="yrc-caption">${escapeHtml(caption.slice(0, 420))}${caption.length > 420 ? '…' : ''}</p>` : ''}
+      ${r ? `
+        <div class="yrc-seg" role="radiogroup" aria-label="${escapeAttr(t('recipes.mode.label'))}">
+          <button type="button" role="radio" data-mode="recipe" aria-checked="${mode === 'recipe'}">${escapeHtml(t('recipes.mode.recipe'))}</button>
+          <button type="button" role="radio" data-mode="full" aria-checked="${mode === 'full'}">${escapeHtml(t('recipes.mode.full'))}</button>
+        </div>
+        <p class="ys-dim">${escapeHtml(t(mode === 'full' ? 'recipes.mode.fullHint' : 'recipes.mode.recipeHint'))}</p>` : ''}
+      ${canAi ? `
+        <button class="btn yrc-ai" type="button" data-ai>${lucide('sparkles', 15)} ${escapeHtml(t(imageFile ? 'recipes.ai.readImage' : 'recipes.ai.readText'))}</button>
+        <p class="ys-dim">${escapeHtml(t('recipes.ai.hint'))}</p>` : ''}
+      ${!r && !imageFile ? `<p class="ys-dim">${escapeHtml(t('recipes.tipScreenshot'))}</p>` : ''}`;
+
+    setFoot(`
+      <button class="btn" type="button" data-save-open>${escapeHtml(t('recipes.saveAndOpen'))}</button>
+      <span class="ys-grow"></span>
+      <button class="btn primary" type="button" data-save>${lucide('chef-hat', 15)} ${escapeHtml(t(r ? 'recipes.save' : 'recipes.saveAnyway'))}</button>`);
+
+    s.body.querySelector('[data-title]').addEventListener('input', (e) => { editedTitle = e.target.value; });
+    s.body.querySelector('.yrc-hero img')?.addEventListener('error', (e) => e.target.closest('.yrc-hero')?.remove());
+    s.body.querySelectorAll('[data-mode]').forEach((btn) => btn.addEventListener('click', () => {
+      mode = btn.dataset.mode;
+      writeMode(mode);
+      renderPreview();
+    }));
+    s.body.querySelector('[data-ai]')?.addEventListener('click', readWithAi);
+    s.body.querySelector('[data-open-existing]')?.addEventListener('click', () => openNoteAfterClose(existing.id));
+    s.foot.querySelector('[data-save]').addEventListener('click', () => save({ open: false }));
+    s.foot.querySelector('[data-save-open]').addEventListener('click', () => save({ open: true }));
+  };
+
+  // ---- actions --------------------------------------------------
+
+  const openNoteAfterClose = (noteId) => {
+    s.closeThen(async () => {
+      const { openNote } = await import('../notes.js');
+      await openNote(noteId);
+    });
+  };
+
+  async function start() {
+    const mine = ++ticket;
+    preview = null;
+    editedTitle = '';
+
+    // Text first: a caption with a recipe needs no network at all.
+    if (text) {
+      const local = previewFromText(text, { title });
+      if (local.recipe || !url) {
+        preview = { ...local, url: url || local.url, finalUrl: url || local.finalUrl };
+        renderPreview();
+        // The post's picture (or the exact recipe, if the link has one) follows.
+        if (preview.url) enrichFromLink(mine, preview.url);
+        return;
+      }
+    }
+
+    if (url) {
+      renderLoading(t('recipes.loading', { host: (() => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } })() }));
+      try {
+        const res = await fetchRecipePreview(url);
+        if (mine !== ticket || s.closed) return;
+        preview = res;
+        // The shared text may hold the recipe the page hides (copied caption).
+        if (!preview.recipe && text) {
+          const local = previewFromText(text, { title });
+          if (local.recipe) preview = { ...preview, recipe: local.recipe, confidence: 'caption', via: 'caption', caption: text };
+        }
+        renderPreview();
+      } catch (err) {
+        if (mine !== ticket || s.closed) return;
+        console.warn('[YANTA Recipes] read failed', err);
+        renderFailed(err);
+      }
+      return;
+    }
+
+    if (imageFile) {
+      preview = { kind: 'image', url: '', title, caption: '', recipe: null, confidence: 'none' };
+      readWithAi();
+      return;
+    }
+
+    renderAsk();
+  }
+
+  async function enrichFromLink(mine, link) {
+    try {
+      const res = await fetchRecipePreview(link);
+      if (mine !== ticket || s.closed || busy || !preview) return;
+      if (res.confidence === 'structured') {
+        preview = { ...res, caption: preview.caption };
+      } else {
+        const image = res.recipe?.images?.[0] || res.image;
+        if (!image || preview.recipe?.images?.length) return;
+        preview = { ...preview, image, siteName: res.siteName || preview.siteName, finalUrl: res.finalUrl || preview.finalUrl };
+      }
+      renderPreview();
+    } catch {}
+  }
+
+  async function readWithAi() {
+    if (busy) return;
+    busy = true;
+    const mine = ++ticket;
+    renderLoading(t('recipes.ai.reading'));
+    try {
+      const recipe = await aiReadRecipe({
+        text: [preview?.title, preview?.caption || preview?.text].filter(Boolean).join('\n'),
+        imageFile,
+      });
+      if (mine !== ticket || s.closed) return;
+      if (recipe) {
+        if (!recipe.images.length && preview?.image) recipe.images = [preview.image];
+        preview = { ...preview, recipe, confidence: 'caption', via: 'ai' };
+      } else {
+        toast(t('recipes.ai.nothing'), 'error');
+      }
+    } catch (err) {
+      console.warn('[YANTA Recipes] AI read failed', err);
+      toast(err?.code === 'no-vision' ? err.message : t('recipes.ai.failed'), 'error');
+    } finally {
+      busy = false;
+    }
+    if (mine === ticket && !s.closed) renderPreview();
+  }
+
+  async function save({ open }) {
+    if (busy) return;
+    busy = true;
+    s.foot.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    try {
+      const note = await saveRecipeNote(preview, {
+        mode,
+        title: editedTitle.trim() || recipeTitle(preview),
+        imageFile,
+      });
+      if (open) {
+        openNoteAfterClose(note.id);
+      } else {
+        s.close();
+        actionToast(t('recipes.saved'), {
+          actionLabel: t('recipes.open'),
+          onAction: async () => {
+            const { openNote } = await import('../notes.js');
+            await openNote(note.id);
+          },
+        });
+      }
+    } catch (err) {
+      console.error('[YANTA Recipes] save failed', err);
+      toast(t('recipes.error.save'), 'error');
+      busy = false;
+      s.foot.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+    }
+  }
+
+  start();
+  return s;
+}
+
+function injectCss() {
+  if (document.getElementById('yanta-recipe-css')) return;
+  const style = document.createElement('style');
+  style.id = 'yanta-recipe-css';
+  style.textContent = `
+/* Block flow, not grid: a grid row sizes an aspect-ratio box before its width is known. */
+.yrc .ys-body > * { margin: 0; }
+.yrc .ys-body > * + * { margin-top: var(--space-3); }
+.yrc-hero { width: 100%; aspect-ratio: 16 / 9; max-width: 100%; border-radius: var(--radius-control); overflow: hidden; background: var(--bg-elev-2); }
+.yrc-seg + .ys-dim, .yrc-ai + .ys-dim { margin-top: var(--space-2); }
+.yrc-ai { display: inline-flex; align-items: center; gap: 6px; }
+.yrc-hero img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.yrc-title {
+  width: 100%; min-width: 0; padding: 2px 0; border: 0; border-bottom: 1px solid transparent;
+  background: transparent; color: var(--text); font: inherit; font-size: var(--text-xl); font-weight: 650; letter-spacing: -0.01em;
+}
+.yrc-title:focus { outline: none; border-bottom-color: var(--accent); }
+.yrc-facts { color: var(--text-dim); font-size: var(--text-sm); }
+.yrc-note { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-dim); }
+.yrc-note svg { flex: none; }
+.yrc-note span { flex: 1; min-width: 0; }
+.yrc-note.is-ok svg { color: var(--green, var(--accent)); }
+.yrc-note.is-warn svg { color: var(--orange, var(--red)); }
+.yrc-inline { flex: none; padding: 3px 10px; font-size: var(--text-sm); }
+.yrc-ingredients ul { margin: 0; padding-left: 1.2em; display: grid; gap: 2px; font-size: var(--text-md); }
+.yrc-caption { white-space: pre-line; font-size: var(--text-sm); color: var(--text-dim); max-height: 9.5em; overflow: hidden; }
+.yrc-url { overflow-wrap: anywhere; }
+.yrc-seg { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; gap: 3px; border-radius: var(--radius-control); background: var(--bg-elev-2); }
+.yrc-seg button {
+  min-width: 0; padding: 7px 8px; border: 0; border-radius: calc(var(--radius-control) - 2px);
+  background: transparent; color: var(--text-dim); font: inherit; font-size: var(--text-sm); font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+}
+.yrc-seg button[aria-checked="true"] { background: var(--bg-elev); color: var(--text); box-shadow: var(--shadow-surface, 0 1px 2px rgba(0,0,0,.2)); }
+.yrc-field { display: grid; gap: var(--space-1); font-size: var(--text-sm); font-weight: 600; }
+.yrc-field input, .yrc-paste textarea {
+  width: 100%; min-width: 0; box-sizing: border-box; padding: 9px 11px; border: 1px solid var(--border); border-radius: var(--radius-control);
+  background: var(--bg); color: var(--text); font: inherit; font-weight: 400;
+}
+.yrc-paste summary { cursor: pointer; font-size: var(--text-sm); color: var(--text-dim); }
+.yrc-paste textarea { margin-top: var(--space-2); resize: vertical; }
+.yrc-loading { display: grid; gap: var(--space-2); }
+.yrc-loading > * { margin: 0; }
+.yrc-loading .ys-dim { display: flex; align-items: center; gap: 6px; }
+.yrc-loading .ys-dim svg { animation: yrc-spin 1s linear infinite; }
+.yrc-skel { border-radius: var(--radius-control); background: linear-gradient(90deg, var(--bg-elev-2), color-mix(in srgb, var(--bg-elev-2) 60%, var(--bg-elev)), var(--bg-elev-2)); background-size: 200% 100%; animation: yrc-shimmer 1.2s ease-in-out infinite; }
+.yrc-skel-img { aspect-ratio: 16 / 9; }
+.yrc-skel-line { height: 18px; }
+.yrc-skel-line.short { width: 55%; }
+@keyframes yrc-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@keyframes yrc-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .yrc-skel, .yrc-loading .ys-dim svg { animation: none; } }
+`;
+  document.head.append(style);
+}

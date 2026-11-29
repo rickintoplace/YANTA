@@ -73,6 +73,12 @@ export const FLOATING_CREATE_ACTION_CATALOG = [
     defaultIcon: 'calendar-plus',
   },
   {
+    id: 'recipe',
+    defaultLabel: 'Import recipe',
+    labelKey: 'floatingCreate.action.recipe',
+    defaultIcon: 'chef-hat',
+  },
+  {
     id: 'rss',
     defaultLabel: 'Sources',
     labelKey: 'floatingCreate.action.rss',
@@ -183,6 +189,15 @@ export const DEFAULT_FLOATING_CREATE_SETTINGS = {
       x: -214,
       y: -96,
       order: 6,
+    },
+    {
+      id: 'recipe',
+      enabled: false,
+      label: 'Import recipe',
+      icon: 'chef-hat',
+      x: -212,
+      y: -30,
+      order: 10,
     },
     {
       id: 'rss',

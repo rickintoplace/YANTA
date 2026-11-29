@@ -98,6 +98,13 @@ export const CREATE_ACTIONS = [
     resultType: 'note',
   },
   {
+    id: 'recipe',
+    label: 'Import recipe',
+    labelKey: 'floatingCreate.action.recipe',
+    icon: 'chef-hat',
+    resultType: 'recipe',
+  },
+  {
     id: 'event',
     label: 'New event',
     labelKey: 'floatingCreate.action.event',
@@ -365,6 +372,12 @@ export async function runCreateAction(actionId, {
 
     if (actionId === 'event') {
       return await createCalendarEvent();
+    }
+
+    if (actionId === 'recipe') {
+      const { openRecipeImport } = await import('./recipes/recipe-sheet.js');
+      openRecipeImport();
+      return { id: 'recipe', type: 'recipe' };
     }
 
     if (actionId === 'rss') {

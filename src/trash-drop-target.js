@@ -13,6 +13,30 @@ import {
   
   let root = null;
   let resizeBound = false;
+  let hotSidebarRow = null;
+
+  /*
+    Warum: Die Sidebar zeigt (sobald etwas im Papierkorb liegt) eine eigene
+    "Papierkorb"-Zeile. Die akzeptiert nur native HTML5-Drags aus dem Tree;
+    Dashboard-Karten werden per Pointer gezogen und fielen dort wortlos
+    durch — Karten blieben stehen, obwohl man sie sichtbar "in den
+    Papierkorb" gezogen hatte. Während ein Dashboard-Drag läuft, zählt die
+    Zeile deshalb als zweites Papierkorb-Ziel.
+  */
+  const SIDEBAR_TRASH_ROW = '.trash-root-row';
+
+  function sidebarTrashRowAt(x, y) {
+    const hit = document.elementFromPoint(x, y);
+    return hit?.closest?.(SIDEBAR_TRASH_ROW) || null;
+  }
+
+  function setHotSidebarRow(row) {
+    if (hotSidebarRow === row) return;
+
+    hotSidebarRow?.classList.remove('drop-target');
+    hotSidebarRow = row || null;
+    hotSidebarRow?.classList.add('drop-target');
+  }
   
   export function showTrashDropTarget() {
     ensureTrashDropTarget();
@@ -27,6 +51,8 @@ import {
   }
   
   export function hideTrashDropTarget() {
+    setHotSidebarRow(null);
+
     if (!root) return;
   
     root.classList.remove('visible', 'hot');
@@ -38,25 +64,46 @@ import {
     }, 180);
   }
   
-  export function setTrashDropTargetHot(hot) {
+  export function setTrashDropTargetHot(hot, { x, y } = {}) {
     if (!root) return;
-  
+
+    const row = hot && Number.isFinite(x) && Number.isFinite(y)
+      ? sidebarTrashRowAt(x, y)
+      : null;
+
+    setHotSidebarRow(row);
+
+    // The floating pill lights up for either target, so the drop reads the same.
     root.classList.toggle('hot', !!hot);
   }
-  
+
   export function isPointOverTrashDropTarget(x, y) {
+    // Only while a drag shows the floating target — never for plain clicks.
     if (!root || root.hidden) return false;
-  
+
     const r = root.getBoundingClientRect();
-  
-    return (
+
+    if (
       x >= r.left &&
       x <= r.right &&
       y >= r.top &&
       y <= r.bottom
-    );
+    ) {
+      return true;
+    }
+
+    return !!sidebarTrashRowAt(x, y);
   }
   
+  /**
+   * The on-screen area the dashboard occupies (main column, or the side pane
+   * when the dashboard lives there). Fixed-position dashboard chrome — this
+   * drop target, the selection tray — aligns to it instead of the window.
+   */
+  export function dashboardViewportRect() {
+    return visibleRectForTrashTarget();
+  }
+
   function visibleRectForTrashTarget() {
     const dashboard = document.getElementById('dashboard');
     const main = document.querySelector('main.main');

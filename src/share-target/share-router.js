@@ -27,6 +27,7 @@ import { isChatEnabled } from '../chat/chat-enabled.js';
 import { draftEventFromText } from '../calendar-text-event.js';
 import { dateOrderForLocale } from '../calendar-text-parse.js';
 import { planEventText, planLabel, runEventPlan } from './event-text-actions.js';
+import { isLikelyRecipeUrl, isUsableRecipe, parseRecipeText } from '../recipes/recipe-parse.js';
 
 // Chat modules load only when chat is on (see chat/chat-enabled.js); the
 // chats zone renders once the client is there, by which time this is set.
@@ -105,7 +106,18 @@ function shapePayload(payload) {
     ? draftEventFromText(text, { dateOrder: dateOrderForLocale(getLocale()) })
     : null;
 
-  return { title, text, linkUrl, imageFile, calendarFile, hasSnippet, kind, eventDraft };
+  /*
+    A recipe is the likely reason for this share when the link is a food
+    site or a video platform, or the text itself reads as a recipe (a
+    copied caption). Both are decided here, offline, in a few lines.
+  */
+  const recipeText = !calendarFile && !imageFile && text && (() => {
+    const { recipe, score } = parseRecipeText(text);
+    return score >= 3 && isUsableRecipe(recipe);
+  })();
+  const recipeLike = Boolean(recipeText || (linkUrl && isLikelyRecipeUrl(linkUrl)));
+
+  return { title, text, linkUrl, imageFile, calendarFile, hasSnippet, kind, eventDraft, recipeLike };
 }
 
 /** "Thu 3 Dec, 17:15 · Zahnarzt" — what the event chip promises. */
@@ -297,6 +309,15 @@ function buildTargets(shaped) {
 
   targets.push({ id: 'note', icon: 'file-text', mode: 'open' });
 
+  // Recipes: first when the link or text looks like one, else offered after a note.
+  if (shaped.recipeLike) {
+    targets.unshift({ id: 'recipe', icon: 'chef-hat', mode: 'sheet' });
+  } else if (shaped.linkUrl) {
+    targets.push({ id: 'recipe', icon: 'chef-hat', mode: 'sheet' });
+  } else if (shaped.imageFile) {
+    targets.push({ id: 'recipeImage', icon: 'chef-hat', mode: 'sheet' });
+  }
+
   if (shaped.text) {
     targets.push({ id: 'ai', icon: 'sparkles', mode: 'open' });
   }
@@ -481,6 +502,20 @@ export function openShareRouter(payload) {
 
     // A background target routes silently; an open target navigates away.
     const applyTarget = async (target) => {
+      // The recipe sheet replaces the router (one surface at a time).
+      if (target.mode === 'sheet') {
+        outcome = true;
+        dialog.closeThen(async () => {
+          const { openRecipeImport } = await import('../recipes/recipe-sheet.js');
+          openRecipeImport({
+            url: shaped.linkUrl,
+            text: shaped.text && shaped.text !== shaped.linkUrl ? shaped.text : '',
+            title: shaped.title,
+            imageFile: target.id === 'recipeImage' ? shaped.imageFile : null,
+          });
+        });
+        return;
+      }
       try {
         if (target.id === 'event' && refining) await within(refining, REFINE_WAIT_MS);
         await runTarget(target.id, shaped);

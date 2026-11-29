@@ -424,6 +424,8 @@ export default {
       ics: 'カレンダーに追加',
       rss: 'ソースを追加',
       eventDetected: '予定を検出',
+      recipe: 'レシピを保存',
+      recipeImage: '画像からレシピ',
     },
     eventRefining: 'AIが確認中…',
     eventHint: {
@@ -436,6 +438,87 @@ export default {
       'time-missing': '正確な時刻がありません',
     },
     calendarFile: 'カレンダーファイル',
+  },
+
+  recipes: {
+    sheetTitle: 'レシピを保存',
+    folderName: 'レシピ',
+    untitled: 'レシピ',
+    titleLabel: 'レシピのタイトル',
+    loading: '{host} からレシピを読み込み中…',
+    save: '保存',
+    saveAnyway: 'このまま保存',
+    saveAndOpen: '保存して開く',
+    saveLinkOnly: 'リンクだけ保存',
+    saved: 'レシピを保存しました',
+    open: '開く',
+    retry: '再試行',
+    alreadySaved: 'このレシピは保存済みです。',
+    more: {
+      other: 'ほか {count} 件',
+    },
+    tipScreenshot: 'ヒント：レシピが動画の中だけにある場合は、材料のスクリーンショットを YANTA に共有してください。',
+    counts: {
+      ingredients: {
+        other: '材料 {count} 件',
+      },
+      steps: {
+        other: '手順 {count} 件',
+      },
+    },
+    status: {
+      structured: 'ページからレシピが見つかりました。',
+      caption: '説明文から読み取りました。念のため確認してください。',
+      ai: 'AI が読み取りました。念のため確認してください。',
+      none: '投稿やページにレシピが見つかりませんでした。',
+      noneImage: '画像にレシピが見つかりませんでした。',
+    },
+    mode: {
+      label: '保存する内容',
+      recipe: 'レシピのみ',
+      full: '説明文も含める',
+      recipeHint: '画像・材料・手順・出典リンクだけ。前置きや広告はなし。',
+      fullHint: 'レシピに加えて作者の文章も保存します。',
+    },
+    ask: {
+      urlLabel: 'レシピのリンク',
+      urlHint: 'ブログ、クックパッド、Pinterest、Instagram、TikTok、YouTube …',
+      pasteToggle: 'レシピの文章を貼り付ける',
+      pastePlaceholder: '説明文やコピーしたレシピを貼り付け…',
+      read: 'レシピを読み込む',
+    },
+    ai: {
+      readText: 'AI で読み取る',
+      readImage: '画像を AI で読み取る',
+      reading: 'AI がレシピを読み取っています…',
+      hint: '文章または画像を一度だけ AI モデルに送信します。',
+      nothing: 'AI はレシピを見つけられませんでした。',
+      failed: 'AI が読み取れませんでした。',
+      noVision: 'お使いの AI モデルは画像を読めません。AI 設定で画像入力に対応したモデルを選んでください。',
+    },
+    error: {
+      generic: 'ページを読み込めませんでした。',
+      notFound: 'ページが存在しません。',
+      blocked: 'このサイトは YANTA による読み込みを許可していません。レシピの文章を貼り付けるか、スクリーンショットを共有してください。',
+      signedOut: 'リンクの読み込みには YANTA アカウントが必要です。代わりにレシピの文章を貼り付けてください。',
+      limit: '今日はこれ以上取り込めません。明日またお試しください。',
+      save: 'レシピを保存できませんでした。',
+    },
+    md: {
+      ingredients: '材料',
+      steps: '作り方',
+      notes: 'メモ',
+      source: '出典',
+      servings: '分量',
+      prep: '下ごしらえ',
+      cook: '調理',
+      total: '合計',
+    },
+    duration: {
+      h: '{h} 時間',
+      m: '{m} 分',
+      hm: '{h} 時間 {m} 分',
+    },
   },
 
   boot: {
@@ -984,6 +1067,7 @@ export default {
       rss: 'ソース',
       ai: 'AI',
       chat: 'チャット',
+      recipe: 'レシピを取り込む',
     },
     iconStyle: {
       bubbles: 'バブル',
@@ -2843,6 +2927,7 @@ export default {
     moveHint: '選択した項目を別のフォルダーまたはホームに移動します。',
     deleteHint: '選択した項目を削除します。フォルダーは中身ごと削除されます。',
     clear: '解除',
+    more: 'その他の操作',
     movedSkipped: {
       other: '{moved} 件を移動しました。無効なフォルダー移動 {count} 件をスキップしました',
     },

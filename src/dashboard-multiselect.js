@@ -36,7 +36,11 @@ import {
   
   import {
     renderTree,
+    showMenu,
+    closeMenu,
   } from './tree.js';
+
+  import { dashboardViewportRect } from './trash-drop-target.js';
 
   import { getLocale, t } from './i18n/index.js';
   
@@ -89,6 +93,11 @@ import {
   let suppressClickUntil = 0;
   
   let bulkBar = null;
+  let trayActions = [];
+  let trayFitRaf = 0;
+  let trayResizeObserver = null;
+  let trayOverflowMenu = null;
+  let trayMoreDownHadMenu = false;
   let actionTip = null;
   let actionTipTimer = 0;
   
@@ -1092,10 +1101,107 @@ import {
   // ============================================================
   
   function removeBulkTray() {
+    closeTrayOverflowMenu();
+    trayResizeObserver?.disconnect();
+    trayResizeObserver = null;
+    cancelAnimationFrame(trayFitRaf);
+    trayFitRaf = 0;
+
     bulkBar?.remove();
     bulkBar = null;
   }
-  
+
+  /*
+    Warum eine Dichte-Leiter statt Breakpoints: Die Tray-Breite hängt an
+    Sidebar, Side-Pane, Sprache (Duplizieren vs. Duplicate) und daran, welche
+    Aktionen die Auswahl überhaupt anbietet — ein fester Breakpoint passt nie
+    für alle Kombinationen, und mit flex-wrap rutschte "Aufheben" in eine
+    zweite Zeile. Die Tray bleibt deshalb immer einzeilig und wird pro Render
+    gemessen: solange der Inhalt überläuft, wird die nächste Stufe aktiv.
+
+      0  alles beschriftet
+      1  Meta-Zeile ("2 Notizen · 1 Ordner") weg
+      2  Nebenaktionen nur noch als Icon
+      3  alle Aktionen nur noch als Icon
+      4  Nebenaktionen wandern ins "…"-Menü
+      5  "ausgewählt" weg, nur die Zahl bleibt
+      6  auch "Verschieben" wandert ins "…"-Menü
+  */
+  const TRAY_MAX_DENSITY = 6;
+  const TRAY_OVERFLOW_DENSITY = {
+    secondary: 4,
+    move: 6,
+  };
+
+  function trayActionInOverflow(action, density) {
+    const at = TRAY_OVERFLOW_DENSITY[action.tier];
+    return at != null && density >= at;
+  }
+
+  function placeBulkTray(tray) {
+    /*
+      Über der sichtbaren Dashboard-Fläche zentrieren (neben der Sidebar bzw.
+      im Side-Pane), nicht über dem ganzen Fenster — dieselbe Fläche, an der
+      sich auch das Papierkorb-Ziel ausrichtet.
+    */
+    const r = dashboardViewportRect();
+    const gutter = 12;
+    const width = Math.max(0, Math.min(r.width, window.innerWidth) - gutter * 2);
+    const center = Math.min(
+      window.innerWidth - gutter - width / 2,
+      Math.max(gutter + width / 2, r.left + r.width / 2)
+    );
+
+    tray.style.setProperty('--tray-center-x', `${Math.round(center)}px`);
+    tray.style.setProperty('--tray-max-width', `${Math.floor(Math.min(width, 920))}px`);
+  }
+
+  function fitBulkTray() {
+    const tray = bulkBar;
+    if (!tray?.isConnected) return;
+
+    placeBulkTray(tray);
+
+    const more = tray.querySelector('.yanta-dashboard-tray-more');
+
+    // The "…" button takes width too, so it is part of every measurement.
+    const apply = (density) => {
+      tray.dataset.density = String(density);
+      if (more) more.hidden = !trayActions.some((a) => trayActionInOverflow(a, density));
+    };
+
+    let density = 0;
+    apply(density);
+
+    // scrollWidth/clientWidth are layout sizes — the entry animation's
+    // transform does not distort them.
+    while (density < TRAY_MAX_DENSITY && tray.scrollWidth > tray.clientWidth + 1) {
+      density++;
+      apply(density);
+    }
+
+    // An open "…" menu lists what the old density hid — rebuild it from scratch.
+    closeTrayOverflowMenu();
+  }
+
+  function scheduleFitBulkTray() {
+    cancelAnimationFrame(trayFitRaf);
+
+    trayFitRaf = requestAnimationFrame(() => {
+      trayFitRaf = 0;
+      fitBulkTray();
+    });
+  }
+
+  function observeTrayHost() {
+    if (trayResizeObserver || typeof ResizeObserver !== 'function') return;
+
+    // Sidebar drag, side-pane open/close and window resizes all change the
+    // dashboard's visible width; the tray re-measures for each of them.
+    trayResizeObserver = new ResizeObserver(scheduleFitBulkTray);
+    trayResizeObserver.observe(document.querySelector('main.main') || document.documentElement);
+  }
+
   function renderBulkTray() {
     const items = selectedItems();
 
@@ -1129,99 +1235,188 @@ import {
       });
 
       document.body.append(bulkBar);
+      observeTrayHost();
     } else {
+      closeTrayOverflowMenu();
       bulkBar.replaceChildren();
     }
 
+    // Leading close, like a contextual action bar: always an icon, never a
+    // labelled button that competes with the actions for width.
+    const clear = trayButton({
+      icon: 'x',
+      label: t('dashboardMultiselect.clear'),
+      description: t('tree.bulk.clearSelection'),
+      iconOnly: true,
+      onClick: () => clearSelection(),
+    });
+    clear.classList.add('yanta-dashboard-tray-clear');
+
+    // Only kinds that are actually present — "0 Ordner" is noise.
+    const metaParts = [];
+    if (notes.length) metaParts.push(t('tree.bulk.notesLabel', { count: notes.length }));
+    if (folders.length) metaParts.push(t('tree.bulk.foldersLabel', { count: folders.length }));
+
     const summary = el('div', { class: 'yanta-dashboard-selection-summary' });
-  
+
     summary.innerHTML = `
       <strong>${items.length}</strong>
       <span>${escapeHtml(t('dashboardMultiselect.selected', { count: items.length }))}</span>
-      <small>${escapeHtml(t('tree.bulk.notesLabel', { count: notes.length }))} · ${escapeHtml(t('tree.bulk.foldersLabel', { count: folders.length }))}</small>
+      <small>${metaParts.map(escapeHtml).join(' · ')}</small>
     `;
-  
-    const actions = el('div', { class: 'yanta-dashboard-selection-actions' });
-  
-    actions.append(
-      trayButton({
+
+    trayActions = [
+      {
+        tier: 'secondary',
         icon: 'palette',
         label: t('dashboardMultiselect.appearance'),
         description: t('dashboardMultiselect.appearanceHint'),
         onClick: () => editAppearance(items),
-      }),
-    );
-  
+      },
+    ];
+
     if (notes.length) {
-      const anyUnpinned = notes.some((n) => !n.pinned);
-      const anyPinned = notes.some((n) => n.pinned);
-  
-      actions.append(
-        trayButton({
+      // Only the pin actions that would change something: a disabled
+      // "Lösen" next to "Anheften" is a dead button taking a whole slot.
+      if (notes.some((n) => !n.pinned)) {
+        trayActions.push({
+          tier: 'secondary',
           icon: 'pin',
           label: t('note.toolbar.pin'),
           description: t('dashboardMultiselect.pinHint'),
-          disabled: !anyUnpinned,
           onClick: () => setPinned(notes, true),
-        }),
-  
-        trayButton({
+        });
+      }
+
+      if (notes.some((n) => n.pinned)) {
+        trayActions.push({
+          tier: 'secondary',
           icon: 'pin-off',
           label: t('note.toolbar.unpin'),
           description: t('dashboardMultiselect.unpinHint'),
-          disabled: !anyPinned,
           onClick: () => setPinned(notes, false),
-        }),
-  
-        trayButton({
-          icon: 'copy',
-          label: t('note.more.duplicate'),
-          description: t('dashboardMultiselect.duplicateHint'),
-          onClick: () => duplicateNotes(notes),
-        }),
-      );
+        });
+      }
+
+      trayActions.push({
+        tier: 'secondary',
+        icon: 'copy',
+        label: t('note.more.duplicate'),
+        description: t('dashboardMultiselect.duplicateHint'),
+        onClick: () => duplicateNotes(notes),
+      });
     }
-  
-    actions.append(
-      trayButton({
+
+    trayActions.push(
+      {
+        tier: 'move',
         icon: 'folder-input',
         label: t('dashboardMultiselect.move'),
         description: t('dashboardMultiselect.moveHint'),
         onClick: () => moveItems(items),
-      }),
-  
-      trayButton({
+      },
+      {
+        tier: 'primary',
         icon: 'trash',
         label: t('common.delete'),
         danger: true,
         description: t('dashboardMultiselect.deleteHint'),
         onClick: () => deleteItems(items),
-      }),
-  
-      trayButton({
-        icon: 'x',
-        label: t('dashboardMultiselect.clear'),
-        description: t('tree.bulk.clearSelection'),
-        onClick: () => clearSelection(),
-      }),
+      },
     );
-  
-    bulkBar.append(summary, actions);
+
+    const actions = el('div', { class: 'yanta-dashboard-selection-actions' });
+
+    for (const action of trayActions) {
+      const btn = trayButton(action);
+      btn.dataset.tier = action.tier;
+      actions.append(btn);
+    }
+
+    const more = trayButton({
+      icon: 'ellipsis',
+      label: t('dashboardMultiselect.more'),
+      iconOnly: true,
+      onClick: () => toggleTrayOverflowMenu(more),
+    });
+    more.classList.add('yanta-dashboard-tray-more');
+    more.setAttribute('aria-haspopup', 'menu');
+    more.setAttribute('aria-expanded', 'false');
+    more.hidden = true;
+    actions.append(more);
+
+    bulkBar.append(clear, summary, actions);
+
+    // Measure synchronously: the tray must never paint one frame wrapped
+    // or overflowing.
+    fitBulkTray();
   }
-  
+
+  function closeTrayOverflowMenu() {
+    if (!trayOverflowMenu) return;
+
+    if (trayOverflowMenu.isConnected) closeMenu();
+    trayOverflowMenu = null;
+    bulkBar?.querySelector('.yanta-dashboard-tray-more')?.setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleTrayOverflowMenu(button) {
+    /*
+      The context menu closes itself on any outside pointerdown — including
+      the one on this button, before its click arrives. trayMoreDownHadMenu
+      remembers that it was open, so a second click closes instead of
+      reopening it.
+    */
+    if (trayMoreDownHadMenu) {
+      trayMoreDownHadMenu = false;
+      closeTrayOverflowMenu();
+      return;
+    }
+
+    if (trayOverflowMenu?.isConnected) {
+      closeTrayOverflowMenu();
+      return;
+    }
+
+    const density = Number(bulkBar?.dataset.density || 0);
+    const hidden = trayActions.filter((a) => trayActionInOverflow(a, density));
+    if (!hidden.length) return;
+
+    const r = button.getBoundingClientRect();
+
+    trayOverflowMenu = showMenu(r.right, r.top - 6, hidden.map((a) => ({
+      label: a.label,
+      icon: a.icon,
+      title: a.description,
+      danger: !!a.danger,
+      action: async () => {
+        try {
+          await a.onClick?.();
+        } catch (err) {
+          console.error(err);
+          toast(t('note.actionFailed'), 'error');
+        }
+      },
+    })), { align: 'end' });
+
+    button.setAttribute('aria-expanded', 'true');
+  }
+
   function trayButton({
     icon,
     label,
     description = label,
     danger = false,
     disabled = false,
+    iconOnly = false,
     onClick,
   }) {
     const btn = el('button', {
       type: 'button',
       class:
         'yanta-dash-action-btn yanta-dashboard-tray-btn' +
-        (danger ? ' danger' : ''),
+        (danger ? ' danger' : '') +
+        (iconOnly ? ' icon-only' : ''),
       disabled,
       title: description,
       'aria-label': label,
@@ -1248,7 +1443,9 @@ import {
       },
     });
   
-    btn.innerHTML = `${lucide(icon, 15)} <span>${escapeHtml(label)}</span>`;
+    btn.innerHTML = iconOnly
+      ? lucide(icon, 15)
+      : `${lucide(icon, 15)} <span>${escapeHtml(label)}</span>`;
   
     return btn;
   }
@@ -2002,34 +2199,69 @@ import {
   
   .yanta-dashboard-selection-tray {
     position: fixed;
-    left: 50%;
-    bottom: max(18px, env(safe-area-inset-bottom));
-  
+    left: var(--tray-center-x, 50%);
+    /* Clear of the mobile tab bar while it is up (var only set then). */
+    bottom: calc(max(18px, env(safe-area-inset-bottom)) + var(--mobile-tabbar-h, 0px));
+
     z-index: 130;
     transform: translateX(-50%);
-  
-    width: min(860px, calc(100vw - 24px));
-    padding: 9px 10px;
-  
+
+    /*
+      Hugs its content, capped to the dashboard's visible width (set by
+      placeBulkTray). Never wraps: fitBulkTray() steps through the density
+      ladder until the single row fits.
+    */
+    box-sizing: border-box;
+    width: max-content;
+    max-width: var(--tray-max-width, calc(100vw - 24px));
+    min-height: 52px;
+    padding: 7px 8px 7px 7px;
+
     display: flex;
+    flex-wrap: nowrap;
     align-items: center;
-    gap: 12px;
-  
+    gap: 10px;
+
     border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--border));
     border-radius: 999px;
-  
+
     background: color-mix(in srgb, var(--accent) 10%, var(--bg-elev));
-  
+
     box-shadow:
       0 20px 60px rgba(0,0,0,0.32),
       0 1px 0 rgba(255,255,255,0.05) inset;
-  
+
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
-  
+
     animation: yanta-selection-tray-in 130ms cubic-bezier(.2,.8,.2,1);
+    transition:
+      opacity 140ms ease,
+      transform 180ms cubic-bezier(.2,.8,.2,1);
   }
-  
+
+  /*
+    While a card is dragged the tray steps aside: it would sit under the
+    trash drop target and compete with it for the same bottom edge.
+  */
+  body:has(#dashboard.is-card-dragging) .yanta-dashboard-selection-tray {
+    opacity: 0;
+    transform: translateX(-50%) translateY(14px);
+    pointer-events: none;
+  }
+
+  /*
+    Selection mode owns the bottom edge: the quick-create button sits on the
+    same line and would end up under (or on top of) the tray. Creating
+    something is not a selection action, so it steps away until the
+    selection is cleared.
+  */
+  body:has(.yanta-dashboard-selection-tray) .yanta-qc {
+    opacity: 0;
+    transform: scale(0.9);
+    pointer-events: none;
+  }
+
   @keyframes yanta-selection-tray-in {
     from {
       opacity: 0;
@@ -2040,81 +2272,175 @@ import {
       transform: translateX(-50%) translateY(0) scale(1);
     }
   }
-  
+
+  .yanta-dashboard-selection-tray > * {
+    flex: none;
+  }
+
   .yanta-dashboard-selection-summary {
     display: flex;
     align-items: baseline;
     gap: 6px;
     min-width: 0;
     color: var(--text);
-    padding-left: 4px;
+    white-space: nowrap;
   }
-  
+
   .yanta-dashboard-selection-summary strong {
     color: var(--accent);
     font-size: 15px;
+    font-variant-numeric: tabular-nums;
   }
-  
+
   .yanta-dashboard-selection-summary span {
     font-weight: 850;
     font-size: 13px;
   }
-  
+
   .yanta-dashboard-selection-summary small {
     color: var(--text-dim);
     font-size: 11px;
-    white-space: nowrap;
   }
-  
+
+  .yanta-dashboard-selection-summary small:empty {
+    display: none;
+  }
+
   .yanta-dashboard-selection-actions {
     display: flex;
+    flex-wrap: nowrap;
     align-items: center;
     gap: 5px;
-    flex-wrap: wrap;
-    justify-content: flex-end;
     margin-left: auto;
   }
-  
+
   .yanta-dashboard-tray-btn {
-  
+    flex: none;
+    height: 36px;
+    min-width: 36px;
+
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
-  
+
     border-radius: 999px;
     border: 1px solid var(--border);
-  
+
     background: var(--bg-elev-2);
     color: var(--text);
-  
+
     font-size: 12px;
     font-weight: 760;
-  
+    white-space: nowrap;
+
     cursor: pointer;
 
     width: auto;
-    padding: 0 8px;
+    padding: 0 11px 0 10px;
   }
-  
+
+  .yanta-dashboard-tray-btn.icon-only {
+    width: 36px;
+    padding: 0;
+  }
+
+  /* The leading close reads as chrome, not as one more action pill. */
+  .yanta-dashboard-tray-btn.yanta-dashboard-tray-clear {
+    border-color: transparent;
+    background: transparent;
+    color: var(--text-dim);
+  }
+
   .yanta-dashboard-tray-btn:hover:not(:disabled) {
     border-color: var(--accent);
     color: var(--accent);
     background: color-mix(in srgb, var(--accent) 10%, var(--bg-elev-2));
   }
-  
+
+  .yanta-dashboard-tray-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
   .yanta-dashboard-tray-btn.danger {
     color: var(--red);
   }
-  
+
   .yanta-dashboard-tray-btn.danger:hover:not(:disabled) {
     border-color: var(--red);
     background: color-mix(in srgb, var(--red) 10%, var(--bg-elev-2));
   }
-  
+
   .yanta-dashboard-tray-btn:disabled {
     opacity: 0.42;
     cursor: not-allowed;
+  }
+
+  .yanta-dashboard-tray-more[aria-expanded="true"] {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  /* ---- Density ladder (see fitBulkTray) ---- */
+
+  .yanta-dashboard-selection-tray[data-density="1"] .yanta-dashboard-selection-summary small,
+  .yanta-dashboard-selection-tray[data-density="2"] .yanta-dashboard-selection-summary small,
+  .yanta-dashboard-selection-tray[data-density="3"] .yanta-dashboard-selection-summary small,
+  .yanta-dashboard-selection-tray[data-density="4"] .yanta-dashboard-selection-summary small,
+  .yanta-dashboard-selection-tray[data-density="5"] .yanta-dashboard-selection-summary small,
+  .yanta-dashboard-selection-tray[data-density="6"] .yanta-dashboard-selection-summary small {
+    display: none;
+  }
+
+  .yanta-dashboard-selection-tray[data-density="2"] .yanta-dashboard-tray-btn[data-tier="secondary"],
+  .yanta-dashboard-selection-tray[data-density="3"] .yanta-dashboard-tray-btn[data-tier],
+  .yanta-dashboard-selection-tray[data-density="4"] .yanta-dashboard-tray-btn[data-tier],
+  .yanta-dashboard-selection-tray[data-density="5"] .yanta-dashboard-tray-btn[data-tier],
+  .yanta-dashboard-selection-tray[data-density="6"] .yanta-dashboard-tray-btn[data-tier] {
+    width: 36px;
+    padding: 0;
+  }
+
+  .yanta-dashboard-selection-tray[data-density="2"] .yanta-dashboard-tray-btn[data-tier="secondary"] span,
+  .yanta-dashboard-selection-tray[data-density="3"] .yanta-dashboard-tray-btn[data-tier] span,
+  .yanta-dashboard-selection-tray[data-density="4"] .yanta-dashboard-tray-btn[data-tier] span,
+  .yanta-dashboard-selection-tray[data-density="5"] .yanta-dashboard-tray-btn[data-tier] span,
+  .yanta-dashboard-selection-tray[data-density="6"] .yanta-dashboard-tray-btn[data-tier] span {
+    display: none;
+  }
+
+  .yanta-dashboard-selection-tray[data-density="4"] .yanta-dashboard-tray-btn[data-tier="secondary"],
+  .yanta-dashboard-selection-tray[data-density="5"] .yanta-dashboard-tray-btn[data-tier="secondary"],
+  .yanta-dashboard-selection-tray[data-density="6"] .yanta-dashboard-tray-btn[data-tier="secondary"],
+  .yanta-dashboard-selection-tray[data-density="6"] .yanta-dashboard-tray-btn[data-tier="move"] {
+    display: none;
+  }
+
+  .yanta-dashboard-selection-tray[data-density="5"] .yanta-dashboard-selection-summary span,
+  .yanta-dashboard-selection-tray[data-density="6"] .yanta-dashboard-selection-summary span {
+    display: none;
+  }
+
+  /* Finger-sized targets wherever the primary pointer is coarse. */
+  @media (pointer: coarse) {
+    .yanta-dashboard-selection-tray {
+      min-height: 56px;
+    }
+
+    .yanta-dashboard-tray-btn {
+      height: 40px;
+      min-width: 40px;
+    }
+
+    .yanta-dashboard-tray-btn.icon-only,
+    .yanta-dashboard-selection-tray[data-density="2"] .yanta-dashboard-tray-btn[data-tier="secondary"],
+    .yanta-dashboard-selection-tray[data-density="3"] .yanta-dashboard-tray-btn[data-tier],
+    .yanta-dashboard-selection-tray[data-density="4"] .yanta-dashboard-tray-btn[data-tier],
+    .yanta-dashboard-selection-tray[data-density="5"] .yanta-dashboard-tray-btn[data-tier],
+    .yanta-dashboard-selection-tray[data-density="6"] .yanta-dashboard-tray-btn[data-tier] {
+      width: 40px;
+    }
   }
   
   /* ============================================================
@@ -2294,31 +2620,9 @@ import {
      ============================================================ */
   
   @media (max-width: 900px) {
+    /* Layout is measure-based (fitBulkTray); only the edge spacing differs. */
     .yanta-dashboard-selection-tray {
-      bottom: max(14px, env(safe-area-inset-bottom));
-      width: min(560px, calc(100vw - 18px));
-      border-radius: 18px;
-      align-items: stretch;
-      flex-direction: column;
-      gap: 8px;
-    }
-  
-    .yanta-dashboard-selection-summary {
-      justify-content: center;
-      padding-left: 0;
-    }
-  
-    .yanta-dashboard-selection-summary small {
-      display: none;
-    }
-  
-    .yanta-dashboard-selection-actions {
-      margin-left: 0;
-      justify-content: center;
-    }
-  
-    .yanta-dashboard-tray-btn span {
-      display: none;
+      bottom: calc(max(14px, env(safe-area-inset-bottom)) + var(--mobile-tabbar-h, 0px));
     }
 
     #dashboard .yanta-dash-card .yanta-dash-card-actions,
@@ -2562,6 +2866,15 @@ export function selectAllVisibleDashboardItems() {
   
     bindSelectionEvents();
     bindActionDescriptionTooltip();
+
+    // Window capture runs before the context menu's own document-capture
+    // outside-close — see toggleTrayOverflowMenu.
+    window.addEventListener('pointerdown', (e) => {
+      trayMoreDownHadMenu = !!(
+        trayOverflowMenu?.isConnected &&
+        e.target?.closest?.('.yanta-dashboard-tray-more')
+      );
+    }, true);
   
     setupMutationObserver();
   

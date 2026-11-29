@@ -1,4 +1,5 @@
 import { SignalRelay, RELAY_PATH, RELAY_STATS_PATH, handleRelayRequest } from "./signal-relay.js";
+import { handleRecipeExtract } from "./recipe-extract.js";
 
 var __defProp = Object.defineProperty;
 var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
@@ -11590,6 +11591,17 @@ async function route(req, env) {
     }
     if (url.pathname.startsWith("/api/calendar/openholidays/") && req.method === "GET") {
       return handleOpenHolidays(env, req, url, headers);
+    }
+    if (url.pathname === "/api/recipe/extract" && req.method === "GET") {
+      return handleRecipeExtract(env, req, url, headers, {
+        requireUser,
+        rateLimit,
+        safeExternalRssUrl,
+        json,
+        fetchExternal,
+        decodeUtf8,
+        youtubeVideosInfo,
+      });
     }
     if (url.pathname === "/api/rss/image" && req.method === "GET") {
       return handleRssImage(env, req, url, headers);

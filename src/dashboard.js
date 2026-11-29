@@ -431,6 +431,10 @@ import { EVT, emit, shouldIgnoreInvisibleSyncEvent } from './events.js';
 
     layoutCommitInProgress: false,
 
+    // A render that arrived while a card drag was in flight; replayed once
+    // the drop has settled (see renderDashboard).
+    renderAfterDrag: null,
+
     // Disable entry stagger while a View Transition is taking snapshots.
     // Otherwise target snapshots can be captured with opacity:0.
     suppressStagger: false,
@@ -2498,9 +2502,24 @@ function hydrateAboveTheFoldPreviews() {
 }
   
 function renderDashboard({ animate = true, force = false } = {}) {
+  /*
+    Warum: Jeder Render während eines Card-Drags hat den Drag bisher hart
+    abgebrochen — auch ein Sync-Tick, ein Space-/Kalender-Update oder ein
+    No-op-Render mit unveränderter Signatur. Clone und Papierkorb-Ziel
+    verschwanden unter dem Zeiger, der Drop lief ins Leere, und Karten samt
+    Auswahl blieben stehen ("in den Papierkorb gezogen, ist aber noch da").
+    Der Drag hält Referenzen auf Source-Card und Grid; ein Re-Render würde
+    sie austauschen. Deshalb wird der Render gemerkt und nach dem Drop
+    nachgeholt — der Drop selbst rendert danach ohnehin mit frischem State.
+  */
   if (dashboard.dragging) {
-    forceCancelDashboardDrag('render-dashboard');
+    dashboard.renderAfterDrag = {
+      force: force || dashboard.renderAfterDrag?.force === true,
+    };
+    return;
   }
+
+  dashboard.renderAfterDrag = null;
   ensureDashboardRoot();
 
   if (dashboard.layoutCommitInProgress && !force) {
@@ -5367,6 +5386,29 @@ function forceCancelDashboardDrag(reason = 'unknown') {
   if (reason !== 'silent') {
     console.warn('[YANTA Dashboard] Drag force-cancelled:', reason);
   }
+
+  // Next frame: the caller may be starting a new drag on a card a
+  // synchronous render would detach (startCardDrag → 'new-drag-start').
+  requestAnimationFrame(flushRenderDeferredByDrag);
+}
+
+/*
+  Holt einen Render nach, den renderDashboard() während des Drags nur
+  vorgemerkt hat. Läuft erst, wenn kein Drag mehr aktiv ist.
+*/
+function flushRenderDeferredByDrag() {
+  const pending = dashboard.renderAfterDrag;
+
+  if (!pending || dashboard.dragging) return;
+
+  dashboard.renderAfterDrag = null;
+
+  if (!dashboard.visible) return;
+
+  renderDashboard({
+    animate: false,
+    force: pending.force === true,
+  });
 }
 
 function repairDashboardDragInvariants() {
@@ -6442,7 +6484,7 @@ function updateLiveDragPlacement(clientX, clientY) {
 
   const overTrash = isPointOverTrashDropTarget(clientX, clientY);
 
-  setTrashDropTargetHot(overTrash);
+  setTrashDropTargetHot(overTrash, { x: clientX, y: clientY });
 
   if (overTrash) {
     d.dropToTrash = true;
@@ -7177,6 +7219,7 @@ async function finishCardDrag() {
     });
   } finally {
     cleanupDashboardDragDom(d);
+    flushRenderDeferredByDrag();
   }
 }
 

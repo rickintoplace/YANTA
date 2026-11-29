@@ -1217,7 +1217,7 @@ a.pv-doi { color: var(--accent-2); text-decoration: none; border-bottom: 1px dot
 .ys-popover { pointer-events: none; }
 .ys-scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, .36); animation: fade-in .18s ease-out; }
 .ys-surface {
-  position: relative; display: flex; flex-direction: column; min-height: 0;
+  position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0;
   background: var(--bg-elev); color: var(--text);
   box-shadow: var(--shadow-surface);
   pointer-events: auto;
@@ -1231,7 +1231,8 @@ a.pv-doi { color: var(--accent-2); text-decoration: none; border-bottom: 1px dot
   position: absolute; width: var(--ys-w, 320px); max-height: 70vh;
   border-radius: 14px; animation: ys-drop .16s var(--ease-out);
 }
-.ys-sheet { align-items: end; }
+/* minmax(0,…): a long unbreakable line inside must not widen the sheet past the screen. */
+.ys-sheet { align-items: end; grid-template-columns: minmax(0, 1fr); }
 .ys-sheet .ys-surface {
   max-height: 92vh; border-radius: 18px 18px 0 0;
   padding-bottom: env(safe-area-inset-bottom);

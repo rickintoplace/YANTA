@@ -513,6 +513,15 @@ export default {
       limit: 'Assez de recettes pour aujourd’hui – la limite se réinitialise demain.',
       save: 'La recette n’a pas pu être enregistrée.',
     },
+    folder: {
+      label: 'Enregistrer dans',
+      search: 'Rechercher un dossier…',
+      none: 'Aucun dossier trouvé.',
+      newIn: 'Nouveau dossier dans « {name} »',
+      newPlaceholder: 'Nom du dossier',
+      create: 'Créer',
+      failed: 'Le dossier n’a pas pu être créé.',
+    },
     md: {
       ingredients: 'Ingrédients',
       steps: 'Préparation',

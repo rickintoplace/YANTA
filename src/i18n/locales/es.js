@@ -513,6 +513,15 @@ export default {
       limit: 'Ya son suficientes recetas por hoy; mañana se reinicia el límite.',
       save: 'No se pudo guardar la receta.',
     },
+    folder: {
+      label: 'Guardar en',
+      search: 'Buscar carpetas…',
+      none: 'No se encontró ninguna carpeta.',
+      newIn: 'Nueva carpeta en «{name}»',
+      newPlaceholder: 'Nombre de la carpeta',
+      create: 'Crear',
+      failed: 'No se pudo crear la carpeta.',
+    },
     md: {
       ingredients: 'Ingredientes',
       steps: 'Preparación',

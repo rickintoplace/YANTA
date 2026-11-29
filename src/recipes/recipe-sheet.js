@@ -21,6 +21,9 @@ import { recipeCounts, urlsInText } from './recipe-parse.js';
 
 import {
   aiReadRecipe,
+  createRecipeFolder,
+  folderPathLabel,
+  recipeFolderChoices,
   fetchRecipePreview,
   findExistingRecipeNote,
   previewFromText,
@@ -91,6 +94,13 @@ export function openRecipeImport({ url = '', text = '', title = '', imageFile = 
   let pasteOpen = false;
   let editedTitle = '';
   let ticket = 0;
+
+  // Where it goes: null = the Recipes folder (the default, every time).
+  let folderId = null;
+  let folderOpen = false;
+  let folderQuery = '';
+  let creatingFolder = false;
+  let choices = null;
 
   // ---- states ---------------------------------------------------
 
@@ -218,7 +228,8 @@ export function openRecipeImport({ url = '', text = '', title = '', imageFile = 
       ${canAi ? `
         <button class="btn yrc-ai" type="button" data-ai>${lucide('sparkles', 15)} ${escapeHtml(t(imageFile ? 'recipes.ai.readImage' : 'recipes.ai.readText'))}</button>
         <p class="ys-dim">${escapeHtml(t('recipes.ai.hint'))}</p>` : ''}
-      ${!r && !imageFile ? `<p class="ys-dim">${escapeHtml(t('recipes.tipScreenshot'))}</p>` : ''}`;
+      ${!r && !imageFile ? `<p class="ys-dim">${escapeHtml(t('recipes.tipScreenshot'))}</p>` : ''}
+      <section class="yrc-dest" data-dest></section>`;
 
     setFoot(`
       <button class="btn" type="button" data-save-open>${escapeHtml(t('recipes.saveAndOpen'))}</button>
@@ -236,7 +247,130 @@ export function openRecipeImport({ url = '', text = '', title = '', imageFile = 
     s.body.querySelector('[data-open-existing]')?.addEventListener('click', () => openNoteAfterClose(existing.id));
     s.foot.querySelector('[data-save]').addEventListener('click', () => save({ open: false }));
     s.foot.querySelector('[data-save-open]').addEventListener('click', () => save({ open: true }));
+    renderDest();
   };
+
+  // ---- folder chooser (inline: one surface, no dialog on top) ----
+
+  const recipesName = () => choices?.root?.name || t('recipes.folderName');
+  const destLabel = () => (folderId ? folderPathLabel(folderId) : recipesName());
+
+  const loadChoices = async () => {
+    choices = await recipeFolderChoices();
+    if (folderId && !choices.all.some((c) => c.folder.id === folderId)) folderId = null;
+  };
+
+  function renderDest() {
+    const host = s.body.querySelector('[data-dest]');
+    if (!host) return;
+
+    const option = (id, label, { depth = 0, sub = '', icon = 'folder' } = {}) => `
+      <button type="button" class="yrc-dest-opt" role="option" data-folder="${escapeAttr(id)}"
+        aria-selected="${(folderId || '') === id}" style="--depth:${depth}">
+        ${lucide(icon, 15)}
+        <span><b>${escapeHtml(label)}</b>${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</span>
+        ${(folderId || '') === id ? lucide('check', 15) : ''}
+      </button>`;
+
+    let list = '';
+    if (folderOpen && choices) {
+      const q = folderQuery.trim().toLowerCase();
+      if (q) {
+        const hits = choices.all.filter((c) => c.path.toLowerCase().includes(q)).slice(0, 40);
+        list = hits.length
+          ? hits.map((c) => option(c.folder.id, c.folder.name || t('items.folderFallback'), { sub: c.path !== c.folder.name ? c.path : '', icon: c.folder.icon || 'folder' })).join('')
+          : `<p class="ys-dim">${escapeHtml(t('recipes.folder.none'))}</p>`;
+      } else {
+        list = option('', recipesName(), { icon: 'chef-hat' }) +
+          choices.tree.map(({ folder, depth }) => option(folder.id, folder.name || t('items.folderFallback'), { depth, icon: folder.icon || 'folder' })).join('');
+      }
+    }
+
+    const parentName = folderId ? (choices?.all.find((c) => c.folder.id === folderId)?.folder.name || '') : recipesName();
+
+    host.innerHTML = `
+      <button type="button" class="yrc-dest-btn" data-dest-toggle aria-expanded="${folderOpen}">
+        <span class="yrc-dest-key">${escapeHtml(t('recipes.folder.label'))}</span>
+        <span class="yrc-dest-value">${lucide(folderId ? 'folder' : 'chef-hat', 15)}<span>${escapeHtml(destLabel())}</span></span>
+        ${lucide(folderOpen ? 'chevron-up' : 'chevron-down', 16)}
+      </button>
+      ${folderOpen ? `
+        <div class="yrc-dest-panel">
+          <input type="search" data-dest-search value="${escapeAttr(folderQuery)}" placeholder="${escapeAttr(t('recipes.folder.search'))}" aria-label="${escapeAttr(t('recipes.folder.search'))}" autocomplete="off" spellcheck="false">
+          <div class="yrc-dest-list" role="listbox" aria-label="${escapeAttr(t('recipes.folder.label'))}">${list}</div>
+          ${creatingFolder ? `
+            <div class="yrc-dest-new">
+              <input data-new-folder placeholder="${escapeAttr(t('recipes.folder.newPlaceholder'))}" maxlength="80" autocomplete="off">
+              <button type="button" class="btn primary" data-new-create>${escapeHtml(t('recipes.folder.create'))}</button>
+            </div>` : `
+            <button type="button" class="btn yrc-dest-add" data-new-start>${lucide('folder-plus', 15)} ${escapeHtml(t('recipes.folder.newIn', { name: parentName }))}</button>`}
+        </div>` : ''}`;
+
+    host.querySelector('[data-dest-toggle]').addEventListener('click', async () => {
+      folderOpen = !folderOpen;
+      creatingFolder = false;
+      folderQuery = '';
+      if (folderOpen && !choices) await loadChoices();
+      renderDest();
+      // The list, not just its first row, should be in view (phones: keyboard up).
+      if (folderOpen) host.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
+
+    const search = host.querySelector('[data-dest-search]');
+    search?.addEventListener('input', () => {
+      folderQuery = search.value || '';
+      const pos = search.selectionStart;
+      renderDest();
+      const next = host.querySelector('[data-dest-search]');
+      next?.focus();
+      next?.setSelectionRange(pos, pos);
+    });
+
+    host.querySelectorAll('[data-folder]').forEach((btn) => btn.addEventListener('click', () => {
+      folderId = btn.dataset.folder || null;
+      folderOpen = false;
+      renderDest();
+    }));
+
+    host.querySelector('[data-new-start]')?.addEventListener('click', () => {
+      creatingFolder = true;
+      renderDest();
+      host.querySelector('[data-new-folder]')?.focus();
+    });
+
+    const newInput = host.querySelector('[data-new-folder]');
+    const create = async () => {
+      const name = String(newInput?.value || '').trim();
+      if (!name) {
+        newInput?.focus();
+        return;
+      }
+      try {
+        const folder = await createRecipeFolder(name, folderId);
+        await loadChoices();
+        folderId = folder.id;
+        creatingFolder = false;
+        folderOpen = false;
+        renderDest();
+      } catch (err) {
+        console.error('[YANTA Recipes] folder not created', err);
+        toast(t('recipes.folder.failed'), 'error');
+      }
+    };
+    host.querySelector('[data-new-create]')?.addEventListener('click', create);
+    newInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        create();
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        creatingFolder = false;
+        renderDest();
+      }
+    });
+  }
 
   // ---- actions --------------------------------------------------
 
@@ -342,6 +476,7 @@ export function openRecipeImport({ url = '', text = '', title = '', imageFile = 
       const note = await saveRecipeNote(preview, {
         mode,
         title: editedTitle.trim() || recipeTitle(preview),
+        folderId,
         imageFile,
       });
       if (open) {
@@ -402,6 +537,37 @@ function injectCss() {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
 }
 .yrc-seg button[aria-checked="true"] { background: var(--bg-elev); color: var(--text); box-shadow: var(--shadow-surface, 0 1px 2px rgba(0,0,0,.2)); }
+.yrc-dest { border-top: 1px solid var(--border); padding-top: var(--space-3); }
+.yrc-dest-btn {
+  display: flex; align-items: center; gap: var(--space-2); width: 100%; min-width: 0; min-height: 40px;
+  padding: 6px 4px; border: 0; background: transparent; color: var(--text); font: inherit; cursor: pointer; text-align: left;
+}
+.yrc-dest-key { flex: none; font-size: var(--text-sm); color: var(--text-dim); }
+.yrc-dest-value { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 6px; font-weight: 600; }
+.yrc-dest-value > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yrc-dest-value svg { flex: none; color: var(--accent); }
+.yrc-dest-btn > svg { flex: none; color: var(--text-dim); }
+.yrc-dest-panel { display: grid; gap: var(--space-2); margin-top: var(--space-1); }
+.yrc-dest-panel input, .yrc-dest-new input {
+  width: 100%; min-width: 0; box-sizing: border-box; padding: 8px 11px; border: 1px solid var(--border);
+  border-radius: var(--radius-control); background: var(--bg); color: var(--text); font: inherit;
+}
+.yrc-dest-list { display: grid; gap: 2px; max-height: 15.5rem; overflow: auto; overscroll-behavior: contain; }
+.yrc-dest-opt {
+  display: flex; align-items: center; gap: var(--space-2); width: 100%; min-width: 0; min-height: 40px;
+  padding: 6px 10px 6px calc(10px + var(--depth, 0) * 18px); border: 0; border-radius: var(--radius-control);
+  background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.yrc-dest-opt:hover { background: var(--bg-elev-2); }
+.yrc-dest-opt[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.yrc-dest-opt > svg { flex: none; color: var(--text-dim); }
+.yrc-dest-opt[aria-selected="true"] > svg { color: var(--accent); }
+.yrc-dest-opt > span { flex: 1; min-width: 0; display: grid; }
+.yrc-dest-opt b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yrc-dest-opt small { font-size: var(--text-xs); color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yrc-dest-add { justify-self: start; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
+.yrc-dest-new { display: flex; gap: var(--space-2); }
+.yrc-dest-new .btn { flex: none; }
 .yrc-field { display: grid; gap: var(--space-1); font-size: var(--text-sm); font-weight: 600; }
 .yrc-field input, .yrc-paste textarea {
   width: 100%; min-width: 0; box-sizing: border-box; padding: 9px 11px; border: 1px solid var(--border); border-radius: var(--radius-control);

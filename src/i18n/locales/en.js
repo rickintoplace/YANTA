@@ -520,6 +520,15 @@ export default {
       limit: 'That is enough recipes for today – the limit resets tomorrow.',
       save: 'The recipe could not be saved.',
     },
+    folder: {
+      label: 'Save to',
+      search: 'Search folders…',
+      none: 'No folder found.',
+      newIn: 'New folder in “{name}”',
+      newPlaceholder: 'Folder name',
+      create: 'Create',
+      failed: 'The folder could not be created.',
+    },
     md: {
       ingredients: 'Ingredients',
       steps: 'Steps',

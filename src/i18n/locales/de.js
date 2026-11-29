@@ -513,6 +513,15 @@ export default {
       limit: 'Für heute sind es genug Rezepte – morgen geht es weiter.',
       save: 'Das Rezept konnte nicht gespeichert werden.',
     },
+    folder: {
+      label: 'Speichern in',
+      search: 'Ordner suchen…',
+      none: 'Kein Ordner gefunden.',
+      newIn: 'Neuer Ordner in „{name}“',
+      newPlaceholder: 'Name des Ordners',
+      create: 'Anlegen',
+      failed: 'Der Ordner konnte nicht angelegt werden.',
+    },
     md: {
       ingredients: 'Zutaten',
       steps: 'Zubereitung',

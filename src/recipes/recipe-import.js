@@ -142,8 +142,69 @@ export async function aiReadRecipe({ text = '', imageFile = null, signal = null 
 // Saving
 // ---------------------------------------------------------------
 
+/*
+  A recipe can go into any ordinary folder. Not into shared-space or
+  private folders (their notes need the space/encryption paths), system
+  folders, or anything in the trash.
+*/
 function usableFolder(folder) {
-  return folder && folder.trashed !== true && !folder.spaceId && !folder.privateFolderId ? folder : null;
+  if (!folder || folder.trashed === true || folder.spaceId || folder.privateFolderId) return null;
+  if (folder.system || folder.aiBrain || folder.aiSessionRoot || String(folder.id).startsWith('system_')) return null;
+  for (let f = folder, hops = 0; f && hops < 50; f = state.folders.get(f.parentId), hops++) {
+    if (f.trashed === true) return null;
+  }
+  return folder;
+}
+
+export function folderPathLabel(folderId) {
+  const parts = [];
+  const seen = new Set();
+  for (let f = state.folders.get(folderId); f && !seen.has(f.id); f = state.folders.get(f.parentId)) {
+    seen.add(f.id);
+    parts.unshift(f.name || t('items.folderFallback'));
+  }
+  return parts.join(' / ');
+}
+
+/**
+ * Where recipes can go, for the sheet's folder chooser:
+ * { root: folder|null (the Recipes folder, null until the first save),
+ *   tree: [{ folder, depth }] (the Recipes folder's subfolders, in order),
+ *   all:  [{ folder, path }] (every usable folder, for search) }
+ */
+export async function recipeFolderChoices() {
+  const root = await findRecipesFolder();
+  const children = new Map();
+  for (const f of state.folders.values()) {
+    if (!usableFolder(f)) continue;
+    const key = f.parentId || '';
+    if (!children.has(key)) children.set(key, []);
+    children.get(key).push(f);
+  }
+  const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' });
+
+  const tree = [];
+  const walk = (parentId, depth) => {
+    for (const f of (children.get(parentId) || []).sort(byName)) {
+      tree.push({ folder: f, depth });
+      if (depth < 8) walk(f.id, depth + 1);
+    }
+  };
+  if (root) walk(root.id, 1);
+
+  const all = [...state.folders.values()]
+    .filter((f) => usableFolder(f))
+    .map((folder) => ({ folder, path: folderPathLabel(folder.id) }))
+    .sort((a, b) => a.path.localeCompare(b.path, undefined, { sensitivity: 'base' }));
+
+  return { root, tree, all };
+}
+
+/** A new folder inside `parentId` (or inside Recipes, created if needed). */
+export async function createRecipeFolder(name, parentId = null) {
+  const parent = (parentId && usableFolder(state.folders.get(parentId))) || await ensureRecipesFolder();
+  const folder = await newFolder(parent.id, { name: String(name || '').trim(), focusRename: false, source: 'recipes' });
+  return folder;
 }
 
 async function findRecipesFolder() {
@@ -283,8 +344,9 @@ export async function saveRecipeNote(preview, {
   mode = 'recipe',
   title = '',
   imageFile = null,     // a shared screenshot/photo
+  folderId = null,      // null: the Recipes folder
 } = {}) {
-  const folder = await ensureRecipesFolder();
+  const folder = (folderId && usableFolder(state.folders.get(folderId))) || await ensureRecipesFolder();
   const name = String(title || recipeTitle(preview)).trim();
   const recipe = preview.recipe;
 

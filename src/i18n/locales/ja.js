@@ -504,6 +504,15 @@ export default {
       limit: '今日はこれ以上取り込めません。明日またお試しください。',
       save: 'レシピを保存できませんでした。',
     },
+    folder: {
+      label: '保存先',
+      search: 'フォルダを検索…',
+      none: 'フォルダが見つかりません。',
+      newIn: '「{name}」に新しいフォルダ',
+      newPlaceholder: 'フォルダ名',
+      create: '作成',
+      failed: 'フォルダを作成できませんでした。',
+    },
     md: {
       ingredients: '材料',
       steps: '作り方',

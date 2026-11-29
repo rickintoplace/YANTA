@@ -19,6 +19,7 @@
 
 import {
   cleanSocialCaption,
+  decodeEntities,
   extractPageMeta,
   extractStructuredRecipe,
   isUsableRecipe,
@@ -98,6 +99,41 @@ function tiktokItemFromHtml(html = '') {
   } catch {
     return null;
   }
+}
+
+// /reel/<code>/ or /p/<code>/ → the public embed page of that post.
+function instagramEmbedUrl(rawUrl) {
+  try {
+    const m = new URL(rawUrl).pathname.match(/\/(reels?|p|tv)\/([\w-]{5,})/);
+    return m ? `https://www.instagram.com/${m[1] === 'reels' ? 'reel' : m[1]}/${m[2]}/embed/captioned/` : '';
+  } catch {
+    return '';
+  }
+}
+
+/*
+  The embed page (made for showing a post on other sites) carries the
+  caption as HTML and the picture as <img class="EmbeddedMediaImage">.
+*/
+function instagramEmbedPost(html = '') {
+  const s = String(html);
+  const start = s.indexOf('class="Caption"');
+  let caption = '';
+  if (start >= 0) {
+    const open = s.indexOf('>', start) + 1;
+    let end = s.indexOf('<div class="CaptionComments"', open);
+    if (end < 0) end = s.indexOf('</div>', open);
+    caption = decodeEntities(
+      s.slice(open, end)
+        .replace(/<a\b[^>]*class="CaptionUsername"[^>]*>[\s\S]*?<\/a>/i, '')
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<[^>]+>/g, '')
+    ).replace(/^\s+/, '').trim();
+  }
+  const img = s.match(/<img\b[^>]*class="EmbeddedMediaImage"[^>]*>/i)?.[0] || '';
+  const image = decodeEntities(img.match(/\bsrc="([^"]+)"/i)?.[1] || '');
+  const author = decodeEntities(img.match(/\balt="[^"]*?@([\w.]+)"/i)?.[1] || s.match(/class="UsernameText"[^>]*>([^<]+)</i)?.[1] || '');
+  return { caption, image, author };
 }
 
 function result(fields) {
@@ -249,6 +285,46 @@ export async function extractRecipeFromUrl(env, targetUrl, deps, { depth = 0 } =
     }
   }
 
+  // ---- Instagram: the post page's head, else the public embed page -----
+  if (platform === 'instagram') {
+    let page = null;
+    try {
+      page = await fetchHtml(targetUrl);
+    } catch (err) {
+      // 429/403 from Instagram are common for shared cloud IPs; the embed
+      // page is a separate endpoint and often still answers.
+      if (!instagramEmbedUrl(targetUrl)) throw err;
+    }
+    const meta = page ? extractPageMeta(page.html, page.finalUrl) : null;
+    const caption = meta ? cleanSocialCaption(meta.description) : '';
+    const byline = meta?.title.match(/^(.{1,80}?)\s(?:on|auf|sur|en)\s(?:Instagram)\b/i)?.[1] || '';
+
+    if (caption && caption.length > 40) {
+      return fromCaption({
+        ...result({ platform, url: targetUrl, finalUrl: meta.canonical || page.finalUrl, siteName: 'Instagram' }),
+        author: byline,
+        image: meta.image,
+        caption,
+      });
+    }
+
+    const embedUrl = instagramEmbedUrl(targetUrl);
+    if (embedUrl) {
+      const embed = await fetchHtml(embedUrl);
+      const post = instagramEmbedPost(embed.html);
+      if (post.caption || post.image) {
+        return fromCaption({
+          ...result({ platform, url: targetUrl, finalUrl: targetUrl, siteName: 'Instagram' }),
+          author: byline || post.author,
+          image: post.image || meta?.image || '',
+          caption: post.caption || caption,
+        });
+      }
+    }
+
+    return result({ platform, url: targetUrl, finalUrl: targetUrl, siteName: 'Instagram', image: meta?.image || '', caption, text: caption });
+  }
+
   // ---- Everything else: read the page ---------------------------------
   const { html, finalUrl } = await fetchHtml(targetUrl);
   const meta = extractPageMeta(html, finalUrl);
@@ -342,7 +418,7 @@ export async function handleRecipeExtract(env, req, url, headers, deps) {
   }
 
   const cache = caches.default;
-  const cacheKey = new Request(`https://yanta-recipe-cache.local/v3?url=${encodeURIComponent(targetUrl)}`);
+  const cacheKey = new Request(`https://yanta-recipe-cache.local/v4?url=${encodeURIComponent(targetUrl)}`);
   const cached = await cache.match(cacheKey).catch(() => null);
   if (cached) {
     const body = await cached.json().catch(() => null);

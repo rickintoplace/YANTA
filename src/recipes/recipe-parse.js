@@ -583,6 +583,23 @@ export function parseRecipeText(text = '', { title = '' } = {}) {
       continue;
     }
 
+    // "Für 12 Lebkuchen:" opens the ingredient list and says how many.
+    const forYield = head.match(/^(?:zutaten\s+)?(?:für|for|pour|para|per)\s+(\d[^:]{0,40}?)\s*[:：]?$/i);
+    if (forYield && (mode === 'intro' || mode === 'ingredients')) {
+      if (!r.yield) r.yield = forYield[1].trim();
+      sawIngredientHeading = true;
+      if (mode !== 'ingredients' || group?.items.length) startGroup('ingredients');
+      mode = 'ingredients';
+      continue;
+    }
+
+    // "TIPP beim Überziehen: Wenn du …" — a tip, wherever it stands.
+    if (mode !== 'intro' && /^(?:tipps?|tip|hinweis|note|astuce|consejo|nota)\b[^:：]{0,30}[:：]\s*\S/i.test(head)) {
+      notes.push(line.replace(BULLET, '').trim());
+      mode = 'notes';
+      continue;
+    }
+
     // "Für den Teig:" inside the ingredient list starts a sub-group.
     // "Für den Teig:" / "Himbeer-Marmelade:" inside a list starts a sub-group.
     if ((mode === 'ingredients' || mode === 'steps') && /[:：]\s*$/.test(line.trim()) &&
@@ -647,6 +664,15 @@ export function parseRecipeText(text = '', { title = '' } = {}) {
     if (first.length <= 90) {
       r.name = first.replace(/[!.]+$/, '');
       intro.shift();
+    } else {
+      // A long opener: its first sentence, without "Anzeige/" and emoji, names the dish.
+      const sentence = first
+        .replace(/^(?:anzeige|werbung|unbezahlte werbung|ad|sponsored|publicidad|publicité)\s*[/:|–-]?\s*/i, '')
+        .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '')
+        .split(/(?<=[.!?])\s/)[0]
+        .replace(/[!.?\s]+$/, '')
+        .trim();
+      if (sentence.length >= 4 && sentence.length <= 90) r.name = sentence;
     }
   }
   r.description = intro.join('\n').trim();

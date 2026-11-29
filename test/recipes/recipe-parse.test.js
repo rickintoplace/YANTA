@@ -319,3 +319,30 @@ Taler: Alle trockenen Zutaten mischen, die Milch zugeben und zu einem Teig knete
     expect(recipe.description).toMatch(/^Im Winter/);
   });
 });
+
+describe('caption with an ad opener, "Für 12 …:" and a tip', () => {
+  const caption = `Anzeige/ ✨Saftige Haferkekse ohne Zucker. Versprochen, die schmecken allen! 😍 Ich backe sie jedes Jahr.
+
+👉Für 12 Kekse:
+- 120g Datteln
+- 150g Haferflocken
+- 1TL Zimt
+
+Für die Glasur:
+- 100g Schokolade
+
+👉ZUBEREITUNG
+1. Datteln einweichen und pürieren.
+2. Alles mischen und 15min bei 180 Grad backen.
+
+TIPP beim Glasieren: Etwas Kokosöl macht die Schokolade flüssiger.`;
+
+  it('reads servings, groups, steps and the tip', () => {
+    const { recipe } = parseRecipeText(caption);
+    expect(recipe.name).toBe('Saftige Haferkekse ohne Zucker');
+    expect(recipe.yield).toBe('12 Kekse');
+    expect(recipe.ingredients.map((g) => [g.title, g.items.length])).toEqual([['', 3], ['Für die Glasur', 1]]);
+    expect(recipe.steps[0].items).toHaveLength(2);
+    expect(recipe.notes).toEqual(['TIPP beim Glasieren: Etwas Kokosöl macht die Schokolade flüssiger.']);
+  });
+});

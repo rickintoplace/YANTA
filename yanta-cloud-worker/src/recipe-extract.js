@@ -33,6 +33,15 @@ const CACHE_TTL_S = 6 * 60 * 60;
 const TEXT_MAX_CHARS = 12000;
 const CAPTION_MAX_CHARS = 8000;
 
+/*
+  Platforms whose post text sits in the Open Graph tags of <head> (the
+  first ~20 KB of a 0.7 MB page). Reading and scanning only the top keeps
+  the request well inside the Workers CPU budget — the whole page cost
+  enough CPU to get the request killed in production.
+*/
+const HEAD_ONLY_PLATFORMS = new Set(['instagram', 'facebook', 'threads']);
+const HEAD_MAX_BYTES = 256 * 1024;
+
 function readableText(html = '') {
   return String(html || '')
     .replace(/<script\b[\s\S]*?<\/script>/gi, ' ')
@@ -119,9 +128,11 @@ export async function extractRecipeFromUrl(env, targetUrl, deps, { depth = 0 } =
   const platform = socialPlatform(targetUrl);
 
   const fetchHtml = async (url) => {
+    const headOnly = HEAD_ONLY_PLATFORMS.has(socialPlatform(url));
     const fetched = await fetchExternal(url, {
       accept: HTML_ACCEPT,
-      maxBytes: PAGE_MAX_BYTES,
+      maxBytes: headOnly ? HEAD_MAX_BYTES : PAGE_MAX_BYTES,
+      truncate: headOnly,
       timeoutMs: 12000,
       maxRedirects: 5,
     });
@@ -243,7 +254,7 @@ export async function extractRecipeFromUrl(env, targetUrl, deps, { depth = 0 } =
   const meta = extractPageMeta(html, finalUrl);
   const finalPlatform = socialPlatform(finalUrl) || platform;
 
-  const structured = extractStructuredRecipe(html, finalUrl);
+  const structured = HEAD_ONLY_PLATFORMS.has(finalPlatform) ? null : extractStructuredRecipe(html, finalUrl);
   if (structured) {
     const recipe = structured.recipe;
     if (!recipe.images.length && meta.image) recipe.images = [meta.image];
@@ -297,8 +308,12 @@ export async function extractRecipeFromUrl(env, targetUrl, deps, { depth = 0 } =
   }
 
   if (finalPlatform) {
+    // og:title is "Name on Instagram: "<the whole caption>"" — keep the name.
+    const byline = meta.title.match(/^(.{1,80}?)\s(?:on|auf|sur|en)\s(?:Instagram|Facebook|Threads)\b/i)?.[1] || '';
     return fromCaption({
       ...base,
+      title: byline ? '' : base.title,
+      author: base.author || byline,
       caption: cleanSocialCaption(meta.description),
       siteName: base.siteName || finalPlatform[0].toUpperCase() + finalPlatform.slice(1),
     });
@@ -327,7 +342,7 @@ export async function handleRecipeExtract(env, req, url, headers, deps) {
   }
 
   const cache = caches.default;
-  const cacheKey = new Request(`https://yanta-recipe-cache.local/v2?url=${encodeURIComponent(targetUrl)}`);
+  const cacheKey = new Request(`https://yanta-recipe-cache.local/v3?url=${encodeURIComponent(targetUrl)}`);
   const cached = await cache.match(cacheKey).catch(() => null);
   if (cached) {
     const body = await cached.json().catch(() => null);

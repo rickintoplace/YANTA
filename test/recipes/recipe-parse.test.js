@@ -279,3 +279,43 @@ describe('tidying', () => {
     expect(recipe.steps[0].items).toEqual(['混ぜる']);
   });
 });
+
+describe('caption with a story before the recipe', () => {
+  // Same shape as many food creators' captions: story, ad, marker, dish line, lists, paragraphs.
+  const caption = `Im Winter backe ich am liebsten etwas Fruchtiges, das bringt Abwechslung in die Keksdose. Vegan und ohne Ersatzprodukte!
+
+🎁 Mein Kochbuch gibt es auf meiner Website – mit über 100 Rezepten.
+
+#############
+## REZEPT ##
+#############
+-----------------------
+Hafer-Taler mit Apfelmus (20 Stück, ∅ 5cm)
+-----------------------
+100g Haferflocken
+80g Dinkelmehl (630)
+30g Rohrzucker
+40-60ml Hafermilch
+Prise Salz
+
+Apfelmus:
+2 Äpfel
+1 TL Zimt
+-----------------------
+Apfelmus: Äpfel schälen, würfeln und mit etwas Wasser weich kochen. Mit Zimt fein pürieren und abkühlen lassen.
+
+Taler: Alle trockenen Zutaten mischen, die Milch zugeben und zu einem Teig kneten. Taler formen und bei 170 °C etwa 12 Minuten backen.`;
+
+  it('finds the dish, the servings, the groups and the steps', () => {
+    const { recipe, score } = parseRecipeText(caption);
+    expect(score).toBeGreaterThanOrEqual(3);
+    expect(recipe.name).toBe('Hafer-Taler mit Apfelmus');
+    expect(recipe.yield).toBe('20 Stück');
+    expect(recipe.ingredients.map((g) => g.title)).toEqual(['', 'Apfelmus']);
+    expect(recipe.ingredients[0].items).toEqual(['100g Haferflocken', '80g Dinkelmehl (630)', '30g Rohrzucker', '40-60ml Hafermilch', 'Prise Salz']);
+    expect(recipe.ingredients[1].items).toEqual(['2 Äpfel', '1 TL Zimt']);
+    expect(recipe.steps[0].items).toHaveLength(2);
+    expect(recipe.steps[0].items[0]).toMatch(/^Apfelmus: Äpfel schälen/);
+    expect(recipe.description).toMatch(/^Im Winter/);
+  });
+});

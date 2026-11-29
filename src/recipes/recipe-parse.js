@@ -464,6 +464,10 @@ export function extractPageMeta(html = '', baseUrl = '') {
 const INGREDIENT_HEADING = /^(?:zutaten|zutatenliste|einkaufsliste|ingredients?|ingrédients?|ingredientes?|ingredienti|ingrediënten|材料|食材)(?=$|[^\p{L}\p{N}])/iu;
 const STEP_HEADING = /^(?:zubereitung|anleitung|so geht'?s|so wird'?s gemacht|schritte|instructions?|directions?|method|preparation|steps?|how to make( it)?|préparation|étapes|instrucciones|preparación|elaboración|procedimento|preparazione|bereiding|作り方|手順)(?=$|[^\p{L}\p{N}])/iu;
 const NOTE_HEADING = /^(?:tipps?|hinweise?|notizen|notes?|tips?|astuces?|consejos?|notas?|ポイント)(?=$|[^\p{L}\p{N}])/iu;
+// "## REZEPT ##" between the story and the recipe: what follows is the dish.
+const RECIPE_MARKER = /^(?:das )?(?:rezept|recipe|the recipe|recette|receta|ricetta|recept|レシピ)$/iu;
+const SEPARATOR_LINE = /^[-–—_=#*~•·.+]{3,}$/;
+const SERVINGS_WORD = /\b(?:stück|stk|portionen?|personen|servings?|serves|pieces?|cookies|kekse|plätzchen|muffins?|portions?|personnes|raciones|porciones|人分|個)\b/iu;
 const FOR_HEADING = /^(?:für (?:den|die|das)|for the|pour (?:la|le|les)|para (?:el|la|los|las))\s+.{2,40}:?$/i;
 
 const UNIT = [
@@ -524,6 +528,7 @@ export function parseRecipeText(text = '', { title = '' } = {}) {
   const notes = [];
   let sawIngredientHeading = false;
   let sawStepHeading = false;
+  let expectName = false;
 
   const startGroup = (kind, groupTitle = '') => {
     group = { title: groupTitle, items: [] };
@@ -533,10 +538,27 @@ export function parseRecipeText(text = '', { title = '' } = {}) {
   for (const raw of lines) {
     const line = raw.trim();
     if (!line) continue;
-    if (isNoiseLine(line)) continue;
+    if (isNoiseLine(line) || SEPARATOR_LINE.test(line.replace(/\s+/g, ''))) continue;
 
     const head = headingText(line);
     const shortish = head.length <= 48;
+
+    if (shortish && RECIPE_MARKER.test(head)) {
+      expectName = true;
+      continue;
+    }
+
+    // The line after the marker names the dish: "Linzer Plätzchen (26 Stück, ∅ 4,5 cm)".
+    if (expectName && mode === 'intro' && !looksLikeIngredient(line) && head.length <= 120 &&
+        !INGREDIENT_HEADING.test(head) && !STEP_HEADING.test(head)) {
+      expectName = false;
+      const paren = head.match(/\(([^)]*)\)\s*$/);
+      r.name = head.replace(/\s*\([^)]*\)\s*$/, '').replace(/[:!.]+$/, '').trim();
+      const servings = paren?.[1].split(/[,;]/).map((x) => x.trim()).find((x) => /\d/.test(x) && SERVINGS_WORD.test(x));
+      if (servings && !r.yield) r.yield = servings;
+      continue;
+    }
+    expectName = false;
 
     if (shortish && INGREDIENT_HEADING.test(head)) {
       mode = 'ingredients';
@@ -562,7 +584,9 @@ export function parseRecipeText(text = '', { title = '' } = {}) {
     }
 
     // "Für den Teig:" inside the ingredient list starts a sub-group.
-    if ((mode === 'ingredients' || mode === 'steps') && FOR_HEADING.test(head) && /[:：]\s*$/.test(line.trim())) {
+    // "Für den Teig:" / "Himbeer-Marmelade:" inside a list starts a sub-group.
+    if ((mode === 'ingredients' || mode === 'steps') && /[:：]\s*$/.test(line.trim()) &&
+        (FOR_HEADING.test(head) || (head.length <= 40 && !looksLikeIngredient(line)))) {
       startGroup(mode, head);
       continue;
     }

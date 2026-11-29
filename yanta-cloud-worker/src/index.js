@@ -7590,15 +7590,20 @@ async function handleRssSearch(env, req, url, headers) {
   }, 200, headers);
 }
 __name(handleRssSearch, "handleRssSearch");
-async function readResponseWithLimit(res, maxBytes) {
+/*
+  truncate: keep the first maxBytes instead of failing — for pages whose
+  useful part sits at the top (Open Graph tags in <head>).
+*/
+async function readResponseWithLimit(res, maxBytes, { truncate = false } = {}) {
   const len = Number(res.headers.get("content-length") || 0);
-  if (len && len > maxBytes) {
+  if (len && len > maxBytes && !truncate) {
     const err = new Error("Response too large");
     err.status = 413;
     throw err;
   }
   if (!res.body) {
     const buf = await res.arrayBuffer();
+    if (buf.byteLength > maxBytes && truncate) return new Uint8Array(buf, 0, maxBytes);
     if (buf.byteLength > maxBytes) {
       const err = new Error("Response too large");
       err.status = 413;
@@ -7613,6 +7618,15 @@ async function readResponseWithLimit(res, maxBytes) {
     const { done, value } = await reader.read();
     if (done) break;
     total += value.byteLength;
+    if (total > maxBytes && truncate) {
+      chunks.push(value.subarray(0, value.byteLength - (total - maxBytes)));
+      total = maxBytes;
+      try {
+        await reader.cancel();
+      } catch {
+      }
+      break;
+    }
     if (total > maxBytes) {
       try {
         await reader.cancel();
@@ -7649,7 +7663,8 @@ async function fetchExternal(url, {
   maxBytes = 2 * 1024 * 1024,
   timeoutMs = 12e3,
   maxRedirects = 3,
-  userAgent = ""
+  userAgent = "",
+  truncate = false
 } = {}) {
   let currentUrl = safeExternalRssUrl(url);
   for (let redirectCount = 0; redirectCount <= maxRedirects; redirectCount++) {
@@ -7699,7 +7714,7 @@ async function fetchExternal(url, {
           finalUrl: currentUrl
         };
       }
-      const bytes = await readResponseWithLimit(res, maxBytes);
+      const bytes = await readResponseWithLimit(res, maxBytes, { truncate });
       return {
         status: res.status,
         headers: res.headers,

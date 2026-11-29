@@ -152,7 +152,8 @@ export function openRecipeImport({ url = '', text = '', title = '', imageFile = 
   const renderFailed = (err) => {
     s.body.innerHTML = `
       <p class="yrc-note is-warn">${lucide('circle-alert', 15)}<span>${escapeHtml(errorMessage(err))}</span></p>
-      <p class="ys-dim yrc-url">${escapeHtml(url)}</p>`;
+      <p class="ys-dim yrc-url">${escapeHtml(url)}${err?.status ? ` · HTTP ${escapeHtml(String(err.status))}` : ''}</p>
+      <p class="ys-dim">${escapeHtml(t('recipes.tipScreenshot'))}</p>`;
     setFoot(`
       <button class="btn" type="button" data-paste>${lucide('clipboard-paste', 15)} ${escapeHtml(t('recipes.ask.pasteToggle'))}</button>
       <span class="ys-grow"></span>

@@ -94,11 +94,41 @@ export const SYNONYMS = {
   margarine: 'pflanzenmargarine vollfett', 'tomato puree': 'tomatenmark', 'tomato purée': 'tomatenmark',
   cornflour: 'mais starke', 'corn starch': 'mais starke', cornstarch: 'mais starke', speisestarke: 'mais starke', maisstarke: 'mais starke', starke: 'mais starke',
   'soy sauce': 'sojasauce sojasosse', 'light soy sauce': 'sojasauce sojasosse', 'dark soy sauce': 'sojasauce sojasosse', sojasauce: 'sojasauce sojasosse', sojasosse: 'sojasauce sojasosse',
-  pepper: 'pfeffer schwarz', 'white pepper': 'pfeffer schwarz', 'weisser pfeffer': 'pfeffer schwarz', 'red pepper': 'gemusepaprika rot roh', 'green pepper': 'gemusepaprika grun roh',
+  pepper: 'pfeffer schwarz', 'red pepper': 'gemusepaprika rot roh', 'green pepper': 'gemusepaprika grun roh',
   'cherry tomatoes': 'tomate roh', 'cherry tomato': 'tomate roh', 'plum tomatoes': 'tomate geschalt konserve',
   ananas: 'ananas roh', ananasstucke: 'ananas gezuckert konserve abgetropft', 'pineapple chunks': 'ananas gezuckert konserve abgetropft',
   schmelzkase: 'schmelzkase schnittfest 45', sahneschmelzkase: 'schmelzkasezubereitung 45 52',
   natron: '@natron', 'baking soda': '@natron', 'bicarbonate of soda': '@natron', 'kaiser natron': '@natron',
+  // Spices and herbs — USDA entries (usda-foods.json), the BLS has almost none.
+  'white pepper': 'pfeffer weiss', 'weisser pfeffer': 'pfeffer weiss', 'pfeffer weiss': 'pfeffer weiss',
+  curry: 'currypulver', currypulver: 'currypulver', 'curry powder': 'currypulver', 'garam masala': 'currypulver', 'ras el hanout': 'currypulver',
+  paprikapulver: 'paprikapulver', 'paprika edelsuss': 'paprikapulver', 'paprika rosenscharf': 'paprikapulver', 'paprika scharf': 'paprikapulver',
+  'paprika suss': 'paprikapulver', 'geraeuchertes paprikapulver': 'paprikapulver', 'gerauchertes paprikapulver': 'paprikapulver', rauchpaprika: 'paprikapulver',
+  'smoked paprika': 'paprikapulver', 'sweet paprika': 'paprikapulver', 'paprika powder': 'paprikapulver',
+  chilipulver: 'chilipulver', 'chili powder': 'chilipulver', chiliflocken: 'chilipulver', 'chili flakes': 'chilipulver', 'red pepper flakes': 'chilipulver',
+  cayenne: 'cayennepfeffer', 'cayenne pepper': 'cayennepfeffer', cayennepfeffer: 'cayennepfeffer',
+  kreuzkummel: 'kreuzkummel cumin', cumin: 'kreuzkummel cumin', 'ground cumin': 'kreuzkummel cumin', 'gemahlener kreuzkummel': 'kreuzkummel cumin',
+  kummel: 'kummel', caraway: 'kummel', 'caraway seeds': 'kummel',
+  kurkuma: 'kurkuma gemahlen', turmeric: 'kurkuma gemahlen', gelbwurz: 'kurkuma gemahlen',
+  nelken: 'gewurznelke gemahlen', gewurznelken: 'gewurznelke gemahlen', nelke: 'gewurznelke gemahlen', cloves: 'gewurznelke gemahlen',
+  lorbeer: 'lorbeerblatt getrocknet', lorbeerblatt: 'lorbeerblatt getrocknet', lorbeerblatter: 'lorbeerblatt getrocknet', 'bay leaf': 'lorbeerblatt getrocknet', 'bay leaves': 'lorbeerblatt getrocknet',
+  koriander: 'koriandergrun roh', cilantro: 'koriandergrun roh', 'fresh coriander': 'koriandergrun roh', korianderblatter: 'koriandergrun roh',
+  'gemahlener koriander': 'koriander samen', 'koriander gemahlen': 'koriander samen', 'ground coriander': 'koriander samen', koriandersamen: 'koriander samen', 'coriander seeds': 'koriander samen',
+  piment: 'piment gemahlen', allspice: 'piment gemahlen', macis: 'muskatblute macis gemahlen', muskatblute: 'muskatblute macis gemahlen', mace: 'muskatblute macis gemahlen',
+  knoblauchpulver: 'knoblauchpulver', 'garlic powder': 'knoblauchpulver', 'granulated garlic': 'knoblauchpulver',
+  zwiebelpulver: 'zwiebelpulver', 'onion powder': 'zwiebelpulver',
+  senfsaat: 'senfsaat gemahlen', senfkorner: 'senfsaat gemahlen', 'mustard seeds': 'senfsaat gemahlen',
+  minze: 'minze roh', mint: 'minze roh', 'fresh mint': 'minze roh', pfefferminze: 'pfefferminze roh',
+  zitronengras: 'zitronengras roh', lemongrass: 'zitronengras roh', safran: 'safran', saffron: 'safran',
+  'krauter der provence': 'thymian getrocknet', 'herbes de provence': 'thymian getrocknet', 'italienische krauter': 'oregano getrocknet', 'italian seasoning': 'oregano getrocknet',
+  lebkuchengewurz: 'zimt gemahlen', spekulatiusgewurz: 'zimt gemahlen', 'pumpkin pie spice': 'zimt gemahlen',
+  'rote paprika': 'gemusepaprika rot roh', 'gelbe paprika': 'gemusepaprika gelb roh', 'grune paprika': 'gemusepaprika grun roh',
+  'rote paprikaschote': 'gemusepaprika rot roh', 'gelbe paprikaschote': 'gemusepaprika gelb roh', 'grune paprikaschote': 'gemusepaprika grun roh',
+  chili: 'pfefferschote rot roh', chilischote: 'pfefferschote rot roh', 'rote chilischote': 'pfefferschote rot roh', 'grune chilischote': 'pfefferschote grun roh',
+  huhnerbruhepulver: 'huhner bouillon bruhe suppe bruhwurfel pulver', gemusebruhepulver: 'gemuse bouillon bruhe suppe bruhwurfel pulver', bruhepulver: 'gemuse bouillon bruhe suppe bruhwurfel pulver', 'rote chili': 'pfefferschote rot roh', 'red chili': 'pfefferschote rot roh',
+  'chili pepper': 'pfefferschote rot roh', 'grune chili': 'pfefferschote grun roh', 'green chili': 'pfefferschote grun roh', peperoni: 'pfefferschote rot roh',
+  zimtstange: 'zimt gemahlen', 'cinnamon stick': 'zimt gemahlen',
+  vanilleextrakt: 'vanilleextrakt', 'vanilla extract': 'vanilleextrakt', 'vanille extrakt': 'vanilleextrakt',
 };
 
 /*
@@ -296,8 +326,9 @@ function synonymFor(text) {
   for (const t of [text, stripAdjectives(text)]) {
     if (SYNONYMS[t]) return SYNONYMS[t];
     // plural on the last word: "crushed tomato(es)", "lasagna sheet(s)"
-    const singular = t.replace(/(?:es|s|n|en)$/, '');
-    if (SYNONYMS[singular]) return SYNONYMS[singular];
+    for (const end of ['n', 'en', 's', 'es']) {
+      if (t.endsWith(end) && SYNONYMS[t.slice(0, -end.length)]) return SYNONYMS[t.slice(0, -end.length)];
+    }
     if (SYNONYMS[`${t}s`]) return SYNONYMS[`${t}s`];
   }
   return null;

@@ -19,6 +19,13 @@ import { normalizeForTable } from './units.js';
 
 const NEGLIGIBLE_G = 5;
 
+// By the spoon, "Paprika" and "Chili" are the ground spice, not the pod.
+const SPOON_UNITS = new Set(['tl', 'el', 'prise', 'msp']);
+const SPOON_POWDER = { paprika: 'Paprikapulver', chili: 'Chilipulver', chilli: 'Chilipulver' };
+
+/** What a user's pick of "don't count this" is stored as. */
+export const EXCLUDED = '-';
+
 /** Key under which a user's pick is remembered ("mandelmus hell"). */
 export function memoryKey(name = '') {
   return normalizeForTable(name);
@@ -38,12 +45,16 @@ export function analyseIngredients(lines, index, { memory = {} } = {}) {
 
       if (!part.skip || part.skip === 'unknown-unit') {
         const remembered = memory[memoryKey(part.name)];
-        if (remembered) {
+        if (remembered === EXCLUDED) {
+          row.status = 'excluded';
+          row.confidence = 'user';
+        } else if (remembered && foodIndex(index.data, remembered) != null) {
           row.code = remembered;
           row.confidence = 'user';
           row.name = foodName(index.data, remembered);
         } else if (part.name) {
-          const m = matchFood(index, part.name, { variants: part.variants, notes: part.notes });
+          const powder = SPOON_UNITS.has(part.unit) && SPOON_POWDER[normalizeForTable(part.name)];
+          const m = matchFood(index, powder || part.name, { variants: part.variants, notes: part.notes });
           row.confidence = m.confidence;
           row.candidates = m.candidates;
           if (m.candidates[0] && (m.confidence === 'sure' || m.confidence === 'likely')) {
@@ -65,6 +76,7 @@ export function analyseIngredients(lines, index, { memory = {} } = {}) {
 }
 
 function foodIndex(data, code) {
+  if (CUSTOM_FOODS[code]) return -1;
   if (!data._byCode) data._byCode = new Map(data.code.map((c, i) => [c, i]));
   return data._byCode.get(code);
 }
@@ -107,19 +119,7 @@ export function sumNutrients(rows, data) {
   return { totals, gramsCounted, gramsKnown, coverage: gramsKnown ? gramsCounted / gramsKnown : 0 };
 }
 
-/**
- * "4 Portionen" → { count: 4, unit: 'portion' }, "26 Stück" → piece,
- * "Makes 12" → piece-less count. Null when no number.
- */
-export function servingsFromYield(text = '') {
-  const s = String(text || '');
-  const m = s.match(/(\d+(?:[.,]\d+)?)/);
-  if (!m) return null;
-  const count = Number(m[1].replace(',', '.'));
-  if (!(count > 0) || count > 500) return null;
-  const unit = /stück|stk|piece|cookies|kekse|plätzchen|muffins?|taler|riegel|bars?|scheiben|slices?|個/i.test(s) ? 'piece' : 'portion';
-  return { count, unit };
-}
+export { servingsFromYield } from './recipe-sections.js';
 
 export function divideTotals(totals, count) {
   return Object.fromEntries(Object.entries(totals).map(([k, v]) => [k, v / count]));

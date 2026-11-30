@@ -288,7 +288,9 @@ function parsePart(text) {
     .trim();
 
   // "Salz und Pfeffer", "salt and black pepper", "Salz, Pfeffer": to taste.
-  if (SEASONING_ONLY.test(normalizeForTable(out.name)) && /\s/.test(out.name.trim())) {
+  // A lone "Salz" or "Pfeffer" too; a lone "Paprika" may be the vegetable.
+  if (SEASONING_ONLY.test(normalizeForTable(out.name)) &&
+      (/\s/.test(out.name.trim()) || /^(?:salz|pfeffer|salt|pepper)$/.test(normalizeForTable(out.name)))) {
     out.seasoning = true;
   }
 

@@ -5724,6 +5724,24 @@ input.yanta-task-checkbox {
   margin: 0 !important;
 }
 
+/* Recipe nutrients (src/recipes/nutrition/): one line under the recipe's
+   facts; the numbers fill in once the lazy view has loaded. */
+.ynl {
+  display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 2px;
+  width: fit-content; max-width: 100%; min-height: calc(1.35em + 12px); box-sizing: border-box;
+  padding: 6px 12px; border-radius: 10px; background: var(--bg-elev-2); color: var(--text);
+  font-size: var(--text-sm); line-height: 1.35; cursor: pointer; user-select: none;
+  -webkit-tap-highlight-color: transparent; transition: background .12s, opacity .2s;
+}
+.ynl:hover { background: var(--bg-elev-3); }
+.ynl:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ynl-icon { display: inline-flex; color: var(--accent); }
+.ynl-text { font-variant-numeric: tabular-nums; }
+.ynl-per, .ynl-dim { color: var(--text-dim); }
+.ynl-open { color: var(--yellow, var(--accent)); font-weight: 600; }
+.ynl.is-stale { opacity: .55; }
+.ynl-preview { padding: 6px 0; }
+
 /* ============================================================
    CodeMirror title widget
    ------------------------------------------------------------

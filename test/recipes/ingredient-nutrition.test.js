@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import data from '../../src/recipes/nutrition/bls-4.0.json';
+import bls from '../../src/recipes/nutrition/bls-4.0.json';
+import usda from '../../src/recipes/nutrition/usda-foods.json';
 import { buildBlsIndex } from '../../src/recipes/nutrition/bls-match.js';
+import { mergeFoodTables } from '../../src/recipes/nutrition/food-data.js';
 import { parseIngredientLine } from '../../src/recipes/nutrition/ingredient-parse.js';
 import { analyseIngredients, divideTotals, servingsFromYield, sumNutrients } from '../../src/recipes/nutrition/nutrition.js';
+import { analyseRecipeLines, searchFoodTable } from '../../src/recipes/nutrition/nutrition-core.js';
 import corpus from './ingredient-corpus.js';
 
+const data = mergeFoodTables(bls, usda);
 const index = buildBlsIndex(data);
 
 describe('ingredient lines', () => {
@@ -47,6 +51,54 @@ describe('ingredient lines', () => {
   it('takes juice and zest, not the whole fruit', () => {
     expect(parseIngredientLine('Saft einer Zitrone').parts[0]).toMatchObject({ name: 'Zitronensaft', grams: 40 });
     expect(parseIngredientLine('1 Bio-Zitrone(n) (Abrieb davon)').parts[0].grams).toBe(2);
+  });
+});
+
+describe('spices and herbs (USDA, the BLS has almost none)', () => {
+  const code = (line) => analyseIngredients([line], index)[0];
+
+  it('finds the common ones', () => {
+    expect(code('1 TL Zimt').code).toBe('US171320');
+    expect(code('1 Prise Muskat').code).toBe('US171326');
+    expect(code('1 TL Kurkuma').code).toBe('US172231');
+    expect(code('1 TL Kreuzkümmel').code).toBe('US170923');
+    expect(code('2 Zweige Thymian').code).toBe('US173470');
+    expect(code('1 TL getrockneter Thymian').code).toBe('US170938');
+    expect(code('1 Bund Koriander').code).toBe('US169997');
+    expect(code('1 TL gemahlener Koriander').code).toBe('US170922');
+  });
+
+  it('tells the spice from the vegetable by the spoon', () => {
+    expect(code('1 TL Paprika edelsüß').code).toBe('US171329');
+    expect(code('1 TL Paprika')).toMatchObject({ code: 'US171329', grams: 2.25 });
+    expect(code('2 rote Paprika').code).toBe('G543100');
+    expect(code('1 Chili').code).toBe('G554100');
+    expect(code('2 rote Chilischoten').code).toBe('G554100');
+    expect(code('1/2 TL Chili').code).toBe('US171319');
+  });
+});
+
+describe('what the worker answers', () => {
+  it('summarises a recipe and honours the picks of the user', () => {
+    const lines = ['200 g Mehl', '2 Eier', 'Salz', '100 g Mandelmus (hell)'];
+    const auto = analyseRecipeLines({ data, index }, lines);
+    expect(auto.rows.map((r) => r.status)).toEqual(['counted', 'counted', 'to-taste', 'counted']);
+    expect(auto.considered).toBe(3);
+
+    const excluded = analyseRecipeLines({ data, index }, lines, { 'mandelmus hell': '-', mandelmus: '-' });
+    expect(excluded.rows[3].status).toBe('excluded');
+    expect(excluded.considered).toBe(2);
+    expect(excluded.totals.ENERCC).toBeLessThan(auto.totals.ENERCC);
+
+    const picked = analyseRecipeLines({ data, index }, ['100 g Kronenöl'], { kronenol: 'Q120000' });
+    expect(picked.rows[0]).toMatchObject({ status: 'counted', code: 'Q120000', confidence: 'user' });
+  });
+
+  it('searches the table for the picker', () => {
+    const found = searchFoodTable({ data, index }, 'mandelmus');
+    expect(found.length).toBeGreaterThan(0);
+    expect(found[0].name.toLowerCase()).toContain('mandel');
+    expect(searchFoodTable({ data, index }, '')).toEqual([]);
   });
 });
 

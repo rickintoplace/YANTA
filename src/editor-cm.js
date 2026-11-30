@@ -28,6 +28,7 @@ import {
 } from './editor/editor-shortcuts-cm.js';
 import { tableEditing } from './editor/table-cm.js';
 import { livePreview, refreshLiveTitle } from './editor/live-preview.js';
+import { recipeNutritionField } from './recipes/nutrition/nutrition-cm.js';
 
 let view = null;
 let currentNoteId = null;
@@ -2164,6 +2165,9 @@ function applyCodeMirrorChangesToYText(update, ytext) {
   }, 'codemirror');
 }
 
+// One instance for the module: the field reads the note id at build time.
+const recipeNutrition = recipeNutritionField(() => currentNoteId);
+
 export function mountEditor(host, { noteId, awarenessUser }) {
   cleanupYBinding();
 
@@ -2204,6 +2208,7 @@ export function mountEditor(host, { noteId, awarenessUser }) {
     imagePreviewField,
     videoPreviewField,
     drawPreviewField,
+    recipeNutrition,
     drawLineGuard,
     drawSelectionMarker,
     wikilinkClickHandler(),

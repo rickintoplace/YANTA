@@ -57,7 +57,7 @@ export default [
    } ]
  },
  { "line": "Pfeffer (grober)", "expect": [
-   { "status": [ "no-amount" ]
+   { "status": [ "to-taste", "no-amount" ]
    } ]
  },
  { "line": "1 kg Kasseler (geräuchert (Rücken oder Nacken))", "expect": [
@@ -197,7 +197,7 @@ export default [
    } ]
  },
  { "line": "2 TL Chiliflocken", "expect": [
-   { "status": [ "negligible", "ask", "unmatched" ]
+   { "status": [ "counted", "negligible" ], "codes": [ "US171319" ]
    } ]
  },
  { "line": "1 pound sweet Italian sausage", "expect": [
@@ -249,7 +249,7 @@ export default [
    } ]
  },
  { "line": "1 teaspoon Italian seasoning", "expect": [
-   { "status": [ "negligible", "ask", "unmatched" ]
+   { "status": [ "counted", "negligible" ], "codes": [ "US171328" ]
    } ]
  },
  { "line": "0.5 teaspoon fennel seeds", "expect": [
@@ -321,7 +321,7 @@ export default [
    } ]
  },
  { "line": "2 bay leaves (, dried or fresh)", "expect": [
-   { "status": [ "negligible", "ask", "unmatched" ]
+   { "status": [ "counted", "negligible" ], "codes": [ "US170917" ]
    } ]
  },
  { "line": "1/2 tsp EACH dried thyme and oregano", "expect": [
@@ -525,11 +525,11 @@ export default [
    } ]
  },
  { "line": "1EL Lebkuchengewürz", "expect": [
-   { "status": [ "negligible", "ask", "unmatched" ]
+   { "status": [ "counted", "negligible" ], "codes": [ "US171320" ]
    } ]
  },
  { "line": "1TL Zimt", "expect": [
-   { "status": [ "negligible", "ask", "unmatched" ]
+   { "status": [ "counted", "negligible" ], "codes": [ "US171320" ]
    } ]
  },
  { "line": "Prise Salz", "expect": [
@@ -627,7 +627,7 @@ export default [
    } ]
  },
  { "line": "1 TL Currypulver", "expect": [
-   { "status": [ "negligible", "ask", "unmatched" ]
+   { "status": [ "counted", "negligible" ], "codes": [ "US170924" ]
    } ]
  },
  { "line": "1 EL Honig", "expect": [
@@ -699,11 +699,11 @@ export default [
    } ]
  },
  { "line": "Salz, Pfeffer", "expect": [
-   { "status": [ "no-amount" ]
+   { "status": [ "to-taste", "no-amount" ]
    } ]
  },
  { "line": "1 Prise Muskat", "expect": [
-   { "status": [ "negligible", "ask", "unmatched" ]
+   { "status": [ "counted", "negligible" ], "codes": [ "US171326" ]
    } ]
  },
  { "line": "etwas Öl zum Braten", "expect": [
@@ -783,7 +783,7 @@ export default [
    } ]
  },
  { "line": "1 tsp dried oregano", "expect": [
-   { "status": [ "negligible", "ask", "unmatched" ]
+   { "status": [ "counted", "negligible" ], "codes": [ "US171328" ]
    } ]
  },
  { "line": "2 tbsp tomato purée", "expect": [
@@ -811,7 +811,7 @@ export default [
    } ]
  },
  { "line": "Dash of white pepper ((or black))", "expect": [
-   { "status": [ "counted", "negligible" ], "codes": [ "R258100" ], "grams": [ 0.5, 2 ]
+   { "status": [ "counted", "negligible" ], "codes": [ "US170933", "R258100" ], "grams": [ 0.5, 2 ]
    } ]
  },
  { "line": "1/2 cup sliced mushrooms ((shiitake is authentic, but any mushroom works))", "expect": [

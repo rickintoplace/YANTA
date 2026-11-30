@@ -71,12 +71,45 @@ function kcal(x) {
   return num(x >= 100 ? Math.round(x / 10) * 10 : Math.round(x));
 }
 
-function perLabel(unit, count) {
-  if (unit === 'piece') return t('recipes.nutrition.per.piece');
-  return count > 1 ? t('recipes.nutrition.per.portion') : t('recipes.nutrition.per.total');
+/*
+  What the numbers refer to: 100 g (the usual way to compare foods, and
+  the default), one serving or piece of the recipe's yield, or the whole
+  recipe. The choice is remembered on this device and applies to the
+  line in every note too. 100 g means 100 g of the raw ingredients —
+  the weight after cooking is not known.
+*/
+const BASIS_KEY = 'yanta.recipes.nutritionBasis';
+const BASES = ['g100', 'serving', 'total'];
+
+function readBasis() {
+  try {
+    const b = localStorage.getItem(BASIS_KEY);
+    return BASES.includes(b) ? b : 'g100';
+  } catch {
+    return 'g100';
+  }
 }
 
-function divisorOf(spec) {
+function writeBasis(basis) {
+  try {
+    localStorage.setItem(BASIS_KEY, basis);
+  } catch {}
+}
+
+/**
+ * { divisor, label } for a result. `count` is the number of servings
+ * (or pieces) the sheet's stepper shows; the line uses the yield.
+ */
+function basisOf(basis, result, { count = 1, unit = 'portion' } = {}) {
+  if (basis === 'serving') {
+    return { divisor: Math.max(1, count), label: t(unit === 'piece' ? 'recipes.nutrition.per.piece' : 'recipes.nutrition.per.portion') };
+  }
+  if (basis === 'total') return { divisor: 1, label: t('recipes.nutrition.per.total') };
+  const grams = result?.gramsCounted || 0;
+  return { divisor: grams > 0 ? grams / 100 : 1, label: t('recipes.nutrition.per.g100') };
+}
+
+function yieldOf(spec) {
   return spec.yield ? { count: spec.yield.count, unit: spec.yield.unit } : { count: 1, unit: 'portion' };
 }
 
@@ -170,8 +203,11 @@ function renderLine(el, spec, result, failed = false) {
     return;
   }
   el.__shown = true;
-  const { count, unit } = divisorOf(spec);
-  const per = (k) => (result.totals[k] || 0) / count;
+  // Per serving needs a yield; without one the line shows 100 g.
+  let basis = readBasis();
+  if (basis === 'serving' && !spec.yield) basis = 'g100';
+  const { divisor, label } = basisOf(basis, result, yieldOf(spec));
+  const per = (k) => (result.totals[k] || 0) / divisor;
   const summary = t('recipes.nutrition.line.summary', {
     kcal: kcal(per('ENERCC')),
     protein: amount(per('PROT625')),
@@ -181,7 +217,7 @@ function renderLine(el, spec, result, failed = false) {
   const extra = [];
   if (result.open) extra.push(`<span class="ynl-open">${escapeHtml(t('recipes.nutrition.line.open', { count: result.open }))}</span>`);
   else if (result.coverage < MICROS_MIN_COVERAGE) extra.push(`<span class="ynl-dim">${escapeHtml(t('recipes.nutrition.line.partial'))}</span>`);
-  el.innerHTML = `${icon}<span class="ynl-text">${escapeHtml(summary)}</span><span class="ynl-per">${escapeHtml(perLabel(unit, count))}</span>${extra.join('')}`;
+  el.innerHTML = `${icon}<span class="ynl-text">${escapeHtml(summary)}</span><span class="ynl-per">${escapeHtml(label)}</span>${extra.join('')}`;
 }
 
 // ---------------- preview pane ------------------------------------
@@ -227,8 +263,8 @@ export function openNutritionSheet(spec) {
     },
   });
 
-  const div = divisorOf(spec);
-  const st = { spec, result: null, count: div.count, unit: div.unit, view: 'main', pick: null, microsOpen: false };
+  const y = yieldOf(spec);
+  const st = { spec, result: null, basis: readBasis(), count: y.count, unit: y.unit, view: 'main', pick: null, microsOpen: false };
   sheet = {
     surface,
     refresh: () => load(),
@@ -253,6 +289,15 @@ export function openNutritionSheet(spec) {
     if (act === 'less' || act === 'more') {
       st.count = Math.max(1, Math.min(200, st.count + (act === 'more' ? 1 : -1)));
       renderMain();
+    } else if (act === 'basis') {
+      st.basis = btn.dataset.basis;
+      writeBasis(st.basis);
+      renderMain();
+      // The line in the note follows the choice.
+      for (const el of attached) {
+        if (!el.isConnected) attached.delete(el);
+        else refreshLine(el, 0);
+      }
     } else if (act === 'change') {
       const row = st.result?.rows[Number(btn.dataset.row)];
       if (row) openPicker(row);
@@ -276,8 +321,8 @@ export function openNutritionSheet(spec) {
   function renderMain() {
     const r = st.result;
     if (!r) return;
-    const per = (k) => (r.totals[k] || 0) / st.count;
-    const perText = perLabel(st.unit, st.count);
+    const { divisor, label: perText } = basisOf(st.basis, r, st);
+    const per = (k) => (r.totals[k] || 0) / divisor;
 
     const macroRows = MACROS.map(([k, u, sub]) => {
       const v = per(k);
@@ -303,17 +348,31 @@ export function openNutritionSheet(spec) {
     const order = r.rows.map((row, i) => i).sort((a, b) => needs(r.rows[b]) - needs(r.rows[a]) || a - b);
     const rows = order.map((i) => rowHtml(r.rows[i], i)).join('');
 
+    const segment = (basis, text) => `<button type="button" role="radio" data-act="basis" data-basis="${basis}" aria-checked="${st.basis === basis}">${escapeHtml(text)}</button>`;
+    const stepper = st.basis === 'serving'
+      ? `<div class="ynut-stepper" role="group" aria-label="${escapeAttr(t('recipes.nutrition.servings'))}">
+          <button type="button" class="icon-btn" data-act="less" aria-label="${escapeAttr(t('recipes.nutrition.fewer'))}" ${st.count <= 1 ? 'disabled' : ''}>${lucide('minus', 16)}</button>
+          <span>${escapeHtml(st.unit === 'piece' ? t('recipes.nutrition.pieces', { count: st.count }) : t('recipes.nutrition.portions', { count: st.count }))}</span>
+          <button type="button" class="icon-btn" data-act="more" aria-label="${escapeAttr(t('recipes.nutrition.more'))}">${lucide('plus', 16)}</button>
+        </div>`
+      : '';
+    const weightHint = st.basis === 'g100' && r.gramsCounted > 0
+      ? `<div class="ys-dim ynut-small">${escapeHtml(t('recipes.nutrition.g100Hint', { grams: num(Math.round(r.gramsCounted)) }))}</div>`
+      : '';
+
     surface.body.innerHTML = `
+      <div class="ynut-seg" role="radiogroup" aria-label="${escapeAttr(t('recipes.nutrition.basis.label'))}">
+        ${segment('g100', t('recipes.nutrition.basis.g100'))}
+        ${segment('serving', t(st.unit === 'piece' ? 'recipes.nutrition.basis.piece' : 'recipes.nutrition.basis.serving'))}
+        ${segment('total', t('recipes.nutrition.basis.total'))}
+      </div>
       <div class="ynut-head">
         <div class="ynut-energy">
           <div class="ynut-kcal">≈ ${kcal(per('ENERCC'))} <small>kcal</small></div>
           <div class="ys-dim ynut-small">${num(Math.round(per('ENERCJ') / 10) * 10)} kJ · ${escapeHtml(perText)}</div>
+          ${weightHint}
         </div>
-        <div class="ynut-stepper" role="group" aria-label="${escapeAttr(t('recipes.nutrition.servings'))}">
-          <button type="button" class="icon-btn" data-act="less" aria-label="${escapeAttr(t('recipes.nutrition.fewer'))}" ${st.count <= 1 ? 'disabled' : ''}>${lucide('minus', 16)}</button>
-          <span>${escapeHtml(st.unit === 'piece' ? t('recipes.nutrition.pieces', { count: st.count }) : t('recipes.nutrition.portions', { count: st.count }))}</span>
-          <button type="button" class="icon-btn" data-act="more" aria-label="${escapeAttr(t('recipes.nutrition.more'))}">${lucide('plus', 16)}</button>
-        </div>
+        ${stepper}
       </div>
       <div class="ynut-table">${macroRows}${alc}</div>
       <p class="ynut-coverage ${r.coverage >= MICROS_MIN_COVERAGE ? '' : 'is-low'}">${lucide(r.open ? 'circle-help' : 'info', 14)}<span>${escapeHtml(t('recipes.nutrition.coverage', { counted: r.counted, total: r.considered, pct: coveragePct }))}${r.open ? ` ${escapeHtml(t('recipes.nutrition.openHint', { count: r.open }))}` : ''}</span></p>
@@ -440,8 +499,8 @@ export function openNutritionSheet(spec) {
   function insertTable() {
     const r = st.result;
     if (!r || !st.spec.noteId) return;
-    const per = (k) => (r.totals[k] || 0) / st.count;
-    const col = st.unit === 'piece' ? t('recipes.nutrition.per.piece') : st.count > 1 ? t('recipes.nutrition.per.portion') : t('recipes.nutrition.per.total');
+    const { divisor, label: col } = basisOf(st.basis, r, st);
+    const per = (k) => (r.totals[k] || 0) / divisor;
     const lines = [
       '',
       `### ${t('recipes.nutrition.tableTitle')}`,
@@ -484,6 +543,13 @@ function injectCss() {
 .ynut-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
 .ynut-kcal { font-size: 1.9rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .ynut-kcal small { font-size: var(--text-md); font-weight: 600; color: var(--text-dim); }
+.ynut-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 3px; gap: 3px; border-radius: var(--radius-control); background: var(--bg-elev-2); }
+.ynut-seg button {
+  min-width: 0; padding: 7px 6px; border: 0; border-radius: calc(var(--radius-control) - 2px);
+  background: transparent; color: var(--text-dim); font: inherit; font-size: var(--text-sm); font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+}
+.ynut-seg button[aria-checked="true"] { background: var(--bg-elev); color: var(--text); box-shadow: var(--shadow-surface, 0 1px 2px rgba(0,0,0,.2)); }
 .ynut-stepper { display: inline-flex; align-items: center; gap: 4px; padding: 2px; border-radius: 999px; background: var(--bg-elev-2); }
 .ynut-stepper span { min-width: 7.5em; text-align: center; font-size: var(--text-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
 .ynut-stepper .icon-btn { width: 32px; height: 32px; border-radius: 999px; font-size: 1em; }

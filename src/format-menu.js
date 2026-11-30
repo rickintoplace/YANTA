@@ -13,6 +13,7 @@ import { getView } from './editor.js';
 import { applyFormatAction, formatToolbarButton } from './editor/format-actions.js';
 import { parseLine } from './editor/markdown-lines.js';
 import { keyboardBarHeight } from './editor/keyboard-bar.js';
+import { activeFormats, markActiveFormats } from './editor/format-state.js';
 
 let tb;
 let raf = 0;
@@ -129,6 +130,7 @@ function refresh() {
   tb.innerHTML = actionsForSelection(v.state.sliceDoc(sel.from, sel.to))
     .map((id) => (id === 'hr' ? '<span class="sep"></span>' : formatToolbarButton(id)))
     .join('');
+  markActiveFormats(tb, activeFormats(v.state));
 
   tb.hidden = false;
 

@@ -21,6 +21,7 @@ import { $, lucide } from '../core.js';
 import { t } from '../i18n/index.js';
 import { getView } from '../editor.js';
 import { applyFormatAction, formatActionLabel, formatToolbarButton } from './format-actions.js';
+import { activeFormats, markActiveFormats } from './format-state.js';
 
 const PHONE_MQ = window.matchMedia('(max-width: 760px)');
 
@@ -35,6 +36,9 @@ let formatRow = null;
 let deps = {};
 let raf = 0;
 let shown = false;
+
+// List buttons in the main row, by the format they stand for.
+const LIST_BUTTONS = { task: 'to-tasks', bullet: 'to-bullets', numbered: 'to-numbered' };
 
 function button(id, icon, label, onTap, extraClass = '') {
   const b = document.createElement('button');
@@ -181,6 +185,17 @@ function refresh() {
   // right above this bar; two rows of the same buttons would be one too many.
   const v = getView();
   if (v && !v.state.selection.main.empty && !formatRow.hidden) setFormatRow(false);
+
+  // What holds where the cursor is lights up: "Aa" row and list buttons.
+  if (v) {
+    const active = activeFormats(v.state);
+    markActiveFormats(formatRow, active);
+    for (const [kb, fmt] of Object.entries(LIST_BUTTONS)) {
+      const b = bar.querySelector(`[data-kb="${kb}"]`);
+      b?.classList.toggle('is-active', active.has(fmt));
+      b?.setAttribute('aria-pressed', active.has(fmt) ? 'true' : 'false');
+    }
+  }
 
   const vv = window.visualViewport;
   const top = vv ? vv.offsetTop + vv.height : window.innerHeight;

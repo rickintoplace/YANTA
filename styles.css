@@ -6330,6 +6330,14 @@ html[data-store-app] a[href="/pricing"] {
   background: var(--bg-elev-2);
 }
 
+/* The formats that hold where the cursor is (editor/format-state.js). */
+.yanta-kbbar-btn.is-active,
+.yanta-kbbar-format button.is-active,
+.format-toolbar button.is-active {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+
 .yanta-kbbar-btn.active {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
   color: var(--accent);

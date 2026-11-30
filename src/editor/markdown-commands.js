@@ -23,6 +23,7 @@
 import { ChangeSet, EditorSelection } from '@codemirror/state';
 
 import { parseLine } from './markdown-lines.js';
+import { inlineSpans, spanCovers } from './format-state.js';
 
 export { parseLine };
 
@@ -35,11 +36,11 @@ export { parseLine };
 // shared between italic (1) and bold (2) and only the parity of the run
 // tells them apart: `***x***` is both, `**x**` is bold only.
 const INLINE_MARKS = {
-  bold:          { chars: ['*', '_'], count: 2, emphasis: true },
-  italic:        { chars: ['*', '_'], count: 1, emphasis: true },
-  strikethrough: { chars: ['~'],      count: 2 },
-  highlight:     { chars: ['='],      count: 2 },
-  code:          { chars: ['`'],      count: 1 },
+  bold:          { chars: ['*', '_'], count: 2, emphasis: true, span: 'bold' },
+  italic:        { chars: ['*', '_'], count: 1, emphasis: true, span: 'italic' },
+  strikethrough: { chars: ['~'],      count: 2, span: 'strike' },
+  highlight:     { chars: ['='],      count: 2, span: 'highlight' },
+  code:          { chars: ['`'],      count: 1, span: 'code' },
 };
 
 export const INLINE_MARK_KINDS = Object.keys(INLINE_MARKS);
@@ -163,6 +164,11 @@ function markChangeForRange(state, range, spec) {
     }
   }
 
+  // Inside a longer marked phrase ("**zwei Wörter**", cursor on "zwei"):
+  // the bar shows the mark as on, so tapping it takes it off the phrase.
+  const enclosing = enclosingSpan(state, range, spec);
+  if (enclosing) return enclosing;
+
   const mark = spec.chars[0].repeat(spec.count);
 
   return {
@@ -171,6 +177,40 @@ function markChangeForRange(state, range, spec) {
       { from: target.to, insert: mark },
     ],
     range: restoreRange(target, spec.count, length),
+  };
+}
+
+function enclosingSpan(state, range, spec) {
+  const line = state.doc.lineAt(range.from);
+  if (range.to > line.to) return null;
+  const a = range.from - line.from;
+  const b = range.to - line.from;
+  const span = inlineSpans(line.text)
+    .filter((s) => s.kind === spec.span && spanCovers(s, a, b))
+    .sort((x, y) => (x.to - x.from) - (y.to - y.from))[0];
+  if (!span) return null;
+
+  const size = span.size;
+  const openFrom = line.from + span.from;
+  const closeTo = line.from + span.to;
+  const closeFrom = closeTo - size;
+  // Positions after removing both delimiters.
+  const map = (p) => {
+    if (p <= openFrom) return p;
+    if (p < openFrom + size) return openFrom;
+    if (p <= closeFrom) return p - size;
+    if (p < closeTo) return closeFrom - size;
+    return p - 2 * size;
+  };
+
+  return {
+    changes: [
+      { from: openFrom, to: openFrom + size },
+      { from: closeFrom, to: closeTo },
+    ],
+    range: range.empty
+      ? EditorSelection.cursor(map(range.head))
+      : EditorSelection.range(map(range.anchor), map(range.head)),
   };
 }
 

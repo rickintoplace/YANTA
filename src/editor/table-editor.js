@@ -10,7 +10,7 @@
 
 import { el, lucide, escapeHtml } from '../core.js';
 import { getLocale, t } from '../i18n/index.js';
-import { openSurface } from '../ui/surface.js';
+import { isPhoneLayout, openSurface } from '../ui/surface.js';
 
 import {
   deleteColumn,
@@ -51,7 +51,8 @@ export function openTableEditor(view, pos) {
     className: 'yte',
     historyId: 'table-editor',
     footer: true,
-    onClose: () => view.focus(),
+    // On a phone, focusing would bring the keyboard up over the table just edited.
+    onClose: () => { if (!isPhoneLayout()) view.focus(); },
   });
 
   const close = () => dialog.close();

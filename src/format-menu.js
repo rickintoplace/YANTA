@@ -12,6 +12,7 @@ import { $ } from './core.js';
 import { getView } from './editor.js';
 import { applyFormatAction, formatToolbarButton } from './editor/format-actions.js';
 import { parseLine } from './editor/markdown-lines.js';
+import { keyboardBarHeight } from './editor/keyboard-bar.js';
 
 let tb;
 let raf = 0;
@@ -159,7 +160,8 @@ function refresh() {
 
       tb.style.left = `${Math.round(left + 8)}px`;
       tb.style.width = `${Math.round(width - 16)}px`;
-      tb.style.top = `${Math.round(bottom - tb.offsetHeight - 8)}px`;
+      // Above the keyboard bar when it is up (editor/keyboard-bar.js).
+      tb.style.top = `${Math.round(bottom - tb.offsetHeight - 8 - keyboardBarHeight())}px`;
       return;
     }
 

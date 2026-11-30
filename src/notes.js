@@ -547,10 +547,7 @@ export async function openNote(id) {
   // Another note was opened while the editor was loading.
   if (state.currentNoteId !== id) return;
 
-  // Notes mounted from a shared space with a read role are hard
-  // read-only: the server rejects their writes anyway, this keeps
-  // the UI honest about it.
-  setEditorReadOnly(note.spaceRole === 'read');
+  applyEditorReadOnly(note);
 
   renderChips();
   updatePinIcon();
@@ -913,6 +910,65 @@ export async function deleteCurrentNote() {
   } catch {}
 }
 
+// ---------------- locked notes --------------------------------
+/*
+  Why a note may not be edited here, or null:
+  - 'shared': mounted from a shared space with a read role, or opened
+    from a read-only share link. The server rejects those writes anyway;
+    this keeps the UI honest about it.
+  - 'locked': the owner locked it (⋯ › Lock page), as in Notion. The
+    same surface, rendered, without a keyboard popping up when you only
+    meant to scroll; checkboxes still tick.
+*/
+const sessionReadOnlyNotes = new Set();
+
+export function markNoteReadOnlyForSession(id) {
+  if (id) sessionReadOnlyNotes.add(id);
+}
+
+export function noteReadOnlyReason(note) {
+  if (!note) return null;
+  if (note.spaceRole === 'read' || sessionReadOnlyNotes.has(note.id)) return 'shared';
+  if (note.locked === true) return 'locked';
+  return null;
+}
+
+let appliedReadOnly = { noteId: null, reason: undefined };
+
+function applyEditorReadOnly(note) {
+  const reason = noteReadOnlyReason(note);
+  appliedReadOnly = { noteId: note?.id || null, reason };
+  setEditorReadOnly(!!reason, { allowTasks: reason === 'locked' });
+  const app = $('app');
+  if (app) {
+    if (reason) app.dataset.noteReadonly = reason;
+    else delete app.dataset.noteReadonly;
+  }
+}
+
+// Locked or unlocked on another device while open here.
+window.addEventListener('yanta-note-updated', (e) => {
+  const id = e.detail?.noteId;
+  if (!id || id !== state.currentNoteId || appliedReadOnly.noteId !== id) return;
+  const note = state.notes.get(id);
+  if (noteReadOnlyReason(note) !== appliedReadOnly.reason) applyEditorReadOnly(note);
+});
+
+export function setNoteLocked(id, locked) {
+  const n = state.notes.get(id);
+  if (!n) return;
+  n.locked = locked ? true : undefined;
+  n.updated = Date.now();
+  store.notes.put(n);
+  if (state.currentNoteId === id) {
+    getView()?.contentDOM?.blur?.();
+    applyEditorReadOnly(n);
+  }
+  window.dispatchEvent(new CustomEvent('yanta-note-updated', {
+    detail: { noteId: n.id, reason: locked ? 'locked' : 'unlocked', source: 'notes' },
+  }));
+}
+
 export function togglePin() {
   if (!state.currentNoteId) return;
   const n = state.notes.get(state.currentNoteId);
@@ -1007,6 +1063,7 @@ export const schedulePreview = debounce(() => {
 
   const md = noteMarkdown(state.currentNoteId);
   setPreviewHtmlPreservingVideos($('preview'), renderPreview(md));
+  hideRepeatedTitleInPreview($('preview'), state.notes.get(state.currentNoteId)?.title);
   renderOutline(md);
   renderBacklinks(state.currentNoteId);
   updateWordCount(md);
@@ -1022,6 +1079,18 @@ export const schedulePreview = debounce(() => {
     window.dispatchEvent(new CustomEvent('yanta-preview-rendered'));
   });
 }, 80);
+
+/*
+  The preview pane has the title on top already; a note that starts with
+  "# Its title" would say it twice. Same rule as the editor
+  (editor/live-preview.js, titleField): the Markdown keeps the line.
+*/
+function hideRepeatedTitleInPreview(preview, title) {
+  const first = preview?.querySelector('.pv-line:not(.pv-hidden-line):not([data-type="blank"])');
+  if (!first || first.dataset.type !== 'h1') return;
+  const want = String(title || '').trim().toLowerCase();
+  if (want && first.textContent.trim().toLowerCase() === want) first.classList.add('pv-title-repeat');
+}
 
 const scheduleMirror = debounce(async (note) => {
   try {

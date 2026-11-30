@@ -40,6 +40,8 @@ let iconAnim = null;
 let globalKeyBound = false;
 let globalOutsidePointerBound = false;
 
+const NARROW_MQ = window.matchMedia('(max-width: 880px)');
+
 const HOLD_MS = 260;
 const DRAG_MOVE_PX = 4;
 
@@ -64,7 +66,10 @@ function shouldShowFloatingCreate() {
       state.surface === 'dashboard' ||
       (
         state.surface === 'note' &&
-        !!state.currentNoteId
+        !!state.currentNoteId &&
+        // On a phone it sat on the text and was a second "+" next to the
+        // editor's own; a note is a detail view there (mobile-tab-bar.js).
+        !NARROW_MQ.matches
       ) ||
       isGraphVisible()
     )

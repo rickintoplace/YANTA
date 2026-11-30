@@ -23,6 +23,8 @@ import {
   togglePin,
   addTag,
   removeTag,
+  noteReadOnlyReason,
+  setNoteLocked,
 } from './notes.js';
 
 import {
@@ -49,11 +51,18 @@ import {
   renderShareIndicator,
 } from './sharing.js';
 
+import {
+  setupKeyboardBar,
+} from './editor/keyboard-bar.js';
+
+import {
+  openSurface,
+} from './ui/surface.js';
+
 const MOBILE_MQ = window.matchMedia('(max-width: 760px)');
 
 let initialized = false;
-let formatBtn = null;
-let viewToggleBtn = null;
+let desktopViewBtn = null;
 let titleRow = null;
 let notePicker = null;
 let tagsPopover = null;
@@ -73,10 +82,7 @@ function setViewMode(view) {
     detail: { view },
   }));
 
-  requestAnimationFrame(() => {
-    refreshHeaderButtons();
-    updateViewToggleButton();
-  });
+  requestAnimationFrame(refreshHeaderButtons);
 }
 
 function currentTags() {
@@ -424,7 +430,17 @@ function hasEditorSelection() {
 }
 
 function updateFormatButtonState() {
-  const active = hasEditorSelection();
+  const readOnly = !!noteReadOnlyReason(currentNote());
+  const active = hasEditorSelection() && !readOnly;
+
+  // Nothing to insert into a note that cannot change.
+  document
+    .querySelectorAll('[data-note-action="insert"]')
+    .forEach((btn) => {
+      btn.disabled = readOnly;
+      btn.classList.toggle('is-disabled', readOnly);
+      btn.setAttribute('aria-disabled', readOnly ? 'true' : 'false');
+    });
 
   document
     .querySelectorAll('[data-note-action="format"]')
@@ -435,14 +451,31 @@ function updateFormatButtonState() {
     });
 }
 
-function updateViewToggleButton() {
-  if (!viewToggleBtn) return;
+/*
+  Desktop: one switch instead of three view buttons. Writing is the view;
+  the rendered preview beside it is something you turn on. The full-width
+  preview (shared read-only links, "expand" on the preview pane) gets a way
+  back to writing on the same button.
+*/
+function updateDesktopViewToggle() {
+  const btn = desktopViewBtn;
+  if (!btn) return;
 
   const preview = state.view === 'preview';
+  const split = state.view === 'split';
 
-  viewToggleBtn.innerHTML = lucide(preview ? 'pencil' : 'eye', 18);
-  viewToggleBtn.title = preview ? t('note.toolbar.switchToEdit') : t('note.toolbar.switchToPreview');
-  viewToggleBtn.setAttribute('aria-label', viewToggleBtn.title);
+  btn.innerHTML = lucide(preview ? 'pencil' : 'columns-2', 18);
+  btn.title = preview
+    ? t('note.toolbar.switchToEdit')
+    : (split ? t('note.toolbar.hidePreviewBeside') : t('note.toolbar.showPreviewBeside'));
+  btn.setAttribute('aria-label', btn.title);
+  btn.setAttribute('aria-pressed', split ? 'true' : 'false');
+  btn.classList.toggle('active', split);
+  btn.hidden = preview && document.getElementById('app')?.dataset.shareMode === 'preview';
+}
+
+function toggleDesktopView() {
+  setViewMode(state.view === 'edit' ? 'split' : 'edit');
 }
 
 async function goBackFromNote() {
@@ -578,13 +611,75 @@ function openFormatMenu(anchor) {
   });
 }
 
+function lockMenuItem(note) {
+  // A shared read-only note is not the reader's to lock or unlock.
+  if (noteReadOnlyReason(note) === 'shared') return null;
+
+  return note.locked
+    ? { label: t('note.lock.unlock'), icon: 'lock-open', action: () => toggleLock(note) }
+    : { label: t('note.lock.lock'), icon: 'lock', action: () => toggleLock(note) };
+}
+
+function toggleLock(note) {
+  const locking = !note.locked;
+  setNoteLocked(note.id, locking);
+  refreshHeaderButtons();
+  toast(locking ? t('note.lock.lockedToast') : t('note.lock.unlockedToast'), 'success');
+}
+
+/*
+  On a phone the header keeps only Back, Share and this menu: pinning,
+  tags, the linked event, icon and colour, the lock, and the outline with
+  its backlinks all live here, so the note itself has the screen.
+*/
+function phoneMenuItems(note, anchor, deps) {
+  const items = [
+    {
+      label: note.pinned ? t('note.toolbar.unpin') : t('note.toolbar.pin'),
+      icon: note.pinned ? 'pin-off' : 'pin',
+      action: () => {
+        togglePin();
+        refreshHeaderButtons();
+      },
+    },
+    {
+      label: tagSummaryLabel(),
+      icon: 'tags',
+      action: () => openTagsPopover(anchor),
+    },
+    {
+      label: t('note.toolbar.addLinkedEvent'),
+      icon: 'calendar-plus',
+      action: addLinkedEventToNote,
+    },
+    {
+      label: t('note.toolbar.iconColor'),
+      icon: 'palette',
+      action: editCurrentNoteAppearance,
+    },
+    lockMenuItem(note),
+    'hr',
+    {
+      label: t('note.info.menu'),
+      icon: 'list-tree',
+      action: () => openNoteInfoSheet(deps),
+    },
+    'hr',
+  ];
+
+  return items.filter(Boolean);
+}
+
 function openMoreMenu(anchor, deps) {
   const note = currentNote();
   if (!note) return;
 
   const r = anchor.getBoundingClientRect();
+  const lead = isMobile() ? phoneMenuItems(note, anchor, deps) : [lockMenuItem(note), 'hr'].filter(Boolean);
+  if (lead[0] === 'hr') lead.shift();
 
   showMenu(r.right, r.top - 6, [
+    ...lead,
     {
       label: t('note.more.trash'),
       icon: 'trash',
@@ -614,24 +709,6 @@ async function editCurrentNoteAppearance() {
   editNoteAppearance(note);
 }
 
-function toggleEditPreview() {
-  window.dispatchEvent(new CustomEvent('yanta-cycle-view'));
-
-  requestAnimationFrame(updateViewToggleButton);
-  setTimeout(updateViewToggleButton, 80);
-}
-
-function viewModeButton(view, icon, title) {
-  const btn = iconButton({
-    icon,
-    title,
-    className: state.view === view ? 'active' : '',
-    onClick: () => setViewMode(view),
-  });
-
-  btn.dataset.viewMode = view;
-  return btn;
-}
 
 function buildDesktopActions(deps) {
   const wrap = el('div', {
@@ -647,11 +724,15 @@ function buildDesktopActions(deps) {
     class: 'yanta-note-head-group align-right' 
   });
 
-  views.append(
-    viewModeButton('edit', 'pencil', t('note.toolbar.editView')),
-    viewModeButton('split', 'columns-2', t('note.toolbar.splitView')),
-    viewModeButton('preview', 'eye', t('note.toolbar.preview'))
-  );
+  desktopViewBtn = iconButton({
+    icon: 'columns-2',
+    title: t('note.toolbar.showPreviewBeside'),
+    className: 'yanta-view-toggle',
+    onClick: toggleDesktopView,
+  });
+
+  views.append(desktopViewBtn);
+  updateDesktopViewToggle();
 
   // --- Left Group: Tags, Tools, Primary, More ---
   const leftGroup = el('div', { 
@@ -671,6 +752,8 @@ function buildDesktopActions(deps) {
     className: 'primary-ish',
     onClick: (btn) => openInsertMenu(btn, deps),
   });
+
+  add.dataset.noteAction = 'insert';
 
   const appearance = iconButton({
     icon: 'palette',
@@ -732,6 +815,133 @@ function buildDesktopActions(deps) {
   return wrap;
 }
 
+/*
+  Shown while the note cannot be edited. A locked note unlocks with a tap
+  (as in Notion); a shared read-only one just says why.
+*/
+function buildLockChip() {
+  const note = currentNote();
+  const reason = noteReadOnlyReason(note);
+
+  const chip = el('button', {
+    type: 'button',
+    class: 'yanta-lock-chip',
+    hidden: !reason,
+    dataset: { lockReason: reason || '' },
+    onclick: (e) => {
+      e.preventDefault();
+      const n = currentNote();
+      const why = noteReadOnlyReason(n);
+      if (why === 'locked') toggleLock(n);
+      else if (why === 'shared') toast(t('note.lock.sharedHint'));
+    },
+  });
+
+  renderLockChip(chip);
+  return chip;
+}
+
+function renderLockChip(chip) {
+  const reason = noteReadOnlyReason(currentNote());
+
+  chip.hidden = !reason;
+  chip.dataset.lockReason = reason || '';
+
+  if (!reason) return;
+
+  const label = reason === 'shared' ? t('note.lock.readOnly') : t('note.lock.locked');
+  chip.title = reason === 'locked' ? t('note.lock.tapToUnlock') : t('note.lock.sharedHint');
+  chip.setAttribute('aria-label', chip.title);
+  chip.innerHTML = `${lucide(reason === 'shared' ? 'eye' : 'lock', 14)}<span>${escapeHtml(label)}</span>`;
+}
+
+// ---------------- outline and backlinks (phone) -------------------------
+
+/*
+  On a desktop the preview pane carries the outline and "Linked from".
+  A phone has no preview pane, so both open from the ⋯ menu as a sheet;
+  a heading scrolls the note to it without bringing up the keyboard.
+*/
+async function openNoteInfoSheet() {
+  const note = currentNote();
+  if (!note) return;
+
+  const [{ getBacklinks }, { classifyLine }, { openNote }] = await Promise.all([
+    import('./features.js'),
+    import('./markdown.js'),
+    import('./notes.js'),
+  ]);
+
+  const v = getView();
+  const doc = v?.state.doc;
+  const headings = [];
+
+  if (doc) {
+    const ctx = { inFence: false };
+    for (let n = 1; n <= doc.lines; n++) {
+      const line = doc.line(n);
+      const info = classifyLine(line.text, ctx);
+      if (info.type === 'fence') {
+        ctx.inFence = !!info.opens;
+        continue;
+      }
+      const m = /^(#{1,6})\s+(.*)$/.exec(line.text);
+      if (m && m[2].trim()) headings.push({ level: m[1].length, text: m[2].trim(), pos: line.from });
+    }
+  }
+
+  const surface = openSurface({
+    kind: 'sheet',
+    title: t('note.info.title'),
+    className: 'yanta-note-info',
+    historyId: 'note-info',
+  });
+
+  const outline = el('section', { class: 'yanta-note-info-section' },
+    el('h3', {}, t('note.info.outline')));
+
+  if (!headings.length) {
+    outline.append(el('p', { class: 'yanta-note-info-empty' }, t('note.info.noHeadings')));
+  } else {
+    const minLvl = Math.min(...headings.map((h) => h.level));
+    for (const h of headings) {
+      outline.append(el('button', {
+        type: 'button',
+        class: 'yanta-note-info-heading',
+        style: { paddingLeft: `${12 + (h.level - minLvl) * 16}px` },
+        onclick: () => {
+          surface.close();
+          const view = getView();
+          if (!view) return;
+          import('@codemirror/view').then(({ EditorView }) => {
+            view.dispatch({ effects: EditorView.scrollIntoView(h.pos, { y: 'start', yMargin: 72 }) });
+          });
+        },
+      }, h.text));
+    }
+  }
+
+  const back = getBacklinks(note.id);
+  const links = el('section', { class: 'yanta-note-info-section' },
+    el('h3', {}, t('features.backlinks.title'), el('span', { class: 'badge' }, String(back.length))));
+
+  if (!back.length) {
+    links.append(el('p', { class: 'yanta-note-info-empty' }, t('features.backlinks.empty')));
+  } else {
+    for (const { note: from, line } of back) {
+      links.append(el('button', {
+        type: 'button',
+        class: 'yanta-note-info-backlink',
+        onclick: () => surface.closeThen(() => openNote(from.id)),
+      },
+      el('strong', {}, from.title || t('note.untitled')),
+      el('span', {}, line.length > 160 ? `${line.slice(0, 160)}…` : line)));
+    }
+  }
+
+  surface.body.append(outline, links);
+}
+
 function buildTagsButton() {
   const btn = iconButton({
     icon: 'tags',
@@ -761,8 +971,6 @@ function buildHeader(deps) {
     onClick: goBackFromNote,
   });
 
-  const tagsBtn = buildTagsButton();
-
   if (isMobile()) {
     const bindingFields = createNoteBindingFields({
       noteTitle,
@@ -776,27 +984,9 @@ function buildHeader(deps) {
     });
 
     const group = el('div', {
-      class: 'yanta-note-head-group',
+      class: 'yanta-note-head-group yanta-note-head-plain',
       role: 'group',
       'aria-label': t('note.toolbar.actions'),
-    });
-
-    const note = currentNote();
-
-    const pin = iconButton({
-      id: 'btn-pin',
-      icon: note?.pinned ? 'pin-off' : 'pin',
-      title: note?.pinned ? t('note.toolbar.unpin') : t('note.toolbar.pin'),
-      onClick: async () => {
-        togglePin();
-        refreshHeaderButtons();
-      },
-    });
-
-    const event = iconButton({
-      icon: 'calendar-plus',
-      title: t('note.toolbar.addLinkedEvent'),
-      onClick: addLinkedEventToNote,
     });
 
     const share = iconButton({
@@ -806,8 +996,14 @@ function buildHeader(deps) {
       onClick: deps.openShare,
     });
 
-    group.append(pin, event, share);
-    header.append(back, tagsBtn, spacer, group, bindingFields);
+    const more = iconButton({
+      icon: 'ellipsis-vertical',
+      title: t('note.toolbar.more'),
+      onClick: (btn) => openMoreMenu(btn, deps),
+    });
+
+    group.append(share, more);
+    header.append(back, buildLockChip(), spacer, group, bindingFields);
   } else {
     const bindingFields = createNoteBindingFields({
       chips,
@@ -818,6 +1014,7 @@ function buildHeader(deps) {
     header.append(
       back,
       noteTitle,
+      buildLockChip(),
       bindingFields,
       buildDesktopActions(deps)
     );
@@ -965,64 +1162,18 @@ function renderPaneTitleRows() {
   });
 }
 
+/*
+  The phone used to carry a bar of five buttons under every note (+,
+  palette, format, view, more), visible while reading, half of them
+  disabled most of the time. Now the note is just the text; writing tools
+  come with the keyboard (editor/keyboard-bar.js) and the rest is in ⋯.
+*/
 function buildFooter(deps) {
-  let footer = document.querySelector('.head-actions');
+  document.querySelector('.head-actions')?.replaceChildren();
 
-  if (!footer) {
-    footer = el('div', { class: 'head-actions' });
-    mainElement()?.append(footer);
-  }
-
-  footer.replaceChildren();
-
-  // Create container for left-aligned buttons
-  const leftGroup = el('div', { class: 'bottom-actions-left' });
-
-  // Create container for right-aligned buttons
-  const rightGroup = el('div', { class: 'bottom-actions-right' });
-
-  const add = iconButton({
-    icon: 'plus',
-    title: t('note.toolbar.addContent'),
-    className: 'primary-ish',
-    onClick: (btn) => openInsertMenu(btn, deps),
+  setupKeyboardBar({
+    openInsert: (btn) => openInsertMenu(btn, deps),
   });
-
-  const appearance = iconButton({
-    icon: 'palette',
-    title: t('note.toolbar.iconColor'),
-    onClick: editCurrentNoteAppearance,
-  });
-
-formatBtn = iconButton({
-  icon: 'pilcrow',
-  title: t('note.toolbar.formatSelected'),
-  onClick: openFormatMenu,
-});
-
-formatBtn.dataset.noteAction = 'format';
-
-  viewToggleBtn = iconButton({
-    icon: state.view === 'preview' ? 'pencil' : 'eye',
-    title: state.view === 'preview' ? t('note.toolbar.switchToEdit') : t('note.toolbar.switchToPreview'),
-    onClick: toggleEditPreview,
-  });
-
-  const more = iconButton({
-    icon: 'ellipsis-vertical',
-    title: t('note.toolbar.more'),
-    onClick: (btn) => openMoreMenu(btn, deps),
-  });
-
-  // Append buttons to their respective groups
-  leftGroup.append(add, appearance, formatBtn);
-  rightGroup.append(viewToggleBtn, more);
-
-  // Append groups to footer
-  footer.append(leftGroup, rightGroup);
-
-  updateFormatButtonState();
-  updateViewToggleButton();
 }
 
 function refreshHeaderButtons() {
@@ -1037,9 +1188,10 @@ function refreshHeaderButtons() {
     pin.setAttribute('aria-label', pin.title);
   });
 
-  document.querySelectorAll('[data-view-mode]').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.viewMode === state.view);
-  });
+  updateDesktopViewToggle();
+  updateFormatButtonState();
+
+  document.querySelectorAll('.yanta-lock-chip').forEach(renderLockChip);
 
   document.querySelectorAll('.yanta-tags-button-label').forEach((label) => {
     label.textContent = tagSummaryLabel();
@@ -1192,6 +1344,8 @@ export function setupNoteChrome(deps = {}) {
     requestAnimationFrame(refreshHeaderButtons);
     renderPaneTitleRowsSoon();
   });
+
+  window.addEventListener('yanta-view-changed', updateDesktopViewToggle);
 
   window.addEventListener('yanta-cycle-view', () => {
     requestAnimationFrame(refreshHeaderButtons);

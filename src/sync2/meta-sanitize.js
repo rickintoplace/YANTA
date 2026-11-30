@@ -78,6 +78,8 @@ export function sanitizeNoteMeta(note) {
     aiBrain: note.aiBrain === true ? true : undefined,
     // Hidden from YANTA AI (ai-visibility.js).
     aiHidden: note.aiHidden === true ? true : undefined,
+    // Locked against edits (notes.js, setNoteLocked); reading still works.
+    locked: note.locked === true ? true : undefined,
 
     // The carrier of a private folder (private/private-folders.js) and
     // where that folder sits in the tree.

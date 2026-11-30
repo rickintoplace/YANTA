@@ -43,8 +43,8 @@ export function getView() {
   return impl ? impl.getView() : null;
 }
 
-export function setEditorReadOnly(readOnly) {
-  impl?.setEditorReadOnly(readOnly);
+export function setEditorReadOnly(readOnly, options) {
+  impl?.setEditorReadOnly(readOnly, options);
 }
 
 export function destroyEditor() {

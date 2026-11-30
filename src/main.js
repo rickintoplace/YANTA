@@ -36,6 +36,7 @@ import {
   createNoteWithTitle,
   toggleTaskLineInNote,
   searchHaystack,
+  markNoteReadOnlyForSession,
 } from './notes.js';
 import { renderTree, renderTagCloud, showMenu, closeMenu, currentFolderForNew } from './tree.js';
 import { renderBacklinks, renderOutline, setupWikilinkHover, handleWikilinkClick } from './features.js';
@@ -171,6 +172,7 @@ import {
 } from './calendar-preferences.js';
 import {
   closeSidePane,
+  takeViewBeforeSidePane,
 } from './side-pane.js';
 import {
   setupMobileSidebarController,
@@ -305,6 +307,10 @@ function closeActiveChatRoom() {
 }
 
 let sharePreviewLocked = false;
+
+// The desktop view from settings, restored when a window grows out of
+// the phone layout (where the view is always the writing one).
+let initialDesktopView = 'edit';
 
 let noteTitleSaveTimer = 0;
 
@@ -2252,7 +2258,7 @@ async function init() {
 
   bootStage(t('boot.stage.notes'), 60);
 
-  const [notes, folders, images, expanded, view, mobileView, sidebarCollapsed] = await Promise.all([
+  const [notes, folders, images, expanded, storedView, viewDefaultReset, sidebarCollapsed] = await Promise.all([
     store.notes.all(),
     store.folders.all(),
     store.images.allMeta(),
@@ -2260,9 +2266,25 @@ async function init() {
     // One writing view by default: Markdown shows only on the line being
     // written (editor/live-preview.js); side-by-side preview on request.
     store.settings.get('view', 'edit'),
-    store.settings.get('viewMobile', null),
+    store.settings.get('viewDefaultReset', false),
     store.settings.get('sidebarCollapsed', false),
   ]);
+
+  /*
+    Opening any side pane (assistant, calendar, graph …) used to store
+    "split" as the view for good, so most vaults ended up with split as
+    their default without anyone choosing it. Once, back to the single
+    writing view; a split chosen after this stays.
+  */
+  let view = storedView;
+  if (!viewDefaultReset) {
+    if (view === 'split') {
+      view = 'edit';
+      store.settings.set('view', 'edit');
+    }
+    store.settings.set('viewDefaultReset', true);
+  }
+  initialDesktopView = view;
 
   for (const n of notes) if (!isPrivateCarrier(n)) state.notes.set(n.id, n);
   for (const f of folders) state.folders.set(f.id, f);
@@ -2493,11 +2515,7 @@ async function init() {
   applySidebarCollapsed(sidebarCollapsedPref, { persist: false });
   updateDesktopOverlaySidebarOffset();
 
-  const initialView = isMobileViewport()
-    ? (mobileView || (view === 'split' ? 'edit' : view))
-    : view;
-
-  setView(initialView, { persist: false });
+  setView(view, { persist: false });
 
   bootStage(t('boot.stage.workspace'), 75);
 
@@ -2683,6 +2701,8 @@ async function init() {
       if (sharedOpen.previewOnly) {
         sharePreviewLocked = true;
         $('app').dataset.shareMode = 'preview';
+        // Phones have no preview view: the note opens read-only instead.
+        markNoteReadOnlyForSession(sharedOpen.noteId);
       }
 
       await openNote(sharedOpen.noteId);
@@ -3063,14 +3083,21 @@ async function init() {
     .catch(() => {});
 }
 
+/*
+  On a phone a note has one surface, as in Apple Notes or Notion: the
+  editor, which shows Markdown as what it means while you type
+  (editor/live-preview.js). There is no reading mode to switch to; a
+  note that should not change is locked instead, which makes the same
+  surface read-only (notes.js, editorReadOnlyFor). Split and preview
+  exist only where there is room for them.
+*/
 function setView(v, { persist = true } = {}) {
-  if (sharePreviewLocked && v !== 'preview') {
-    v = 'preview';
-  }
+  const phone = isMobileViewport();
 
-  // Auf Smartphones kein echtes Split-View.
-  if (isMobileViewport() && v === 'split') {
+  if (phone) {
     v = 'edit';
+  } else if (sharePreviewLocked && v !== 'preview') {
+    v = 'preview';
   }
 
   state.view = v;
@@ -3082,9 +3109,11 @@ function setView(v, { persist = true } = {}) {
   $('btn-view-split')?.classList.toggle('active', v === 'split');
   $('btn-view-preview')?.classList.toggle('active', v === 'preview');
 
-  if (persist) {
-    store.settings.set(isMobileViewport() ? 'viewMobile' : 'view', v);
+  if (persist && !phone) {
+    store.settings.set('view', v);
   }
+
+  window.dispatchEvent(new CustomEvent('yanta-view-changed', { detail: { view: v } }));
 }
 
 function applySidebarCollapsed(collapsed, { persist = true } = {}) {
@@ -3207,6 +3236,8 @@ function setupDesktopSidebarCollapse() {
 function switchRightPane(kind) {
   if (kind === 'preview') {
     closeSidePane();
+    // Chosen here on purpose: split stays, also as the default.
+    takeViewBeforeSidePane();
     setView('split');
 
     requestAnimationFrame(() => {
@@ -3321,9 +3352,14 @@ function expandRightPane(kind = 'preview') {
 
 function closeRightPane(kind = 'preview') {
   if (kind !== 'preview') {
+    const before = takeViewBeforeSidePane();
     closeSidePane();
+    // Back to what was there before the pane opened, without storing it.
+    setView(before || 'edit', { persist: false });
+    return;
   }
 
+  takeViewBeforeSidePane();
   setView('edit');
 }
 
@@ -3694,10 +3730,17 @@ function bindEvents() {
 
   setupMobileSidebarController({
     onMobileLayoutChange: () => {
-      if (state.view === 'split') {
+      if (state.view !== 'edit') {
         setView('edit', { persist: false });
       }
     },
+  });
+
+  // Back out of the phone layout: the view the desktop had.
+  MOBILE_MQ.addEventListener?.('change', async (e) => {
+    if (e.matches) return;
+    const stored = await store.settings.get('view', initialDesktopView);
+    setView(sharePreviewLocked ? 'preview' : stored, { persist: false });
   });
   setupDesktopSidebarCollapse();
 
@@ -3879,10 +3922,8 @@ function bindEvents() {
   });
   // Cycle view from command palette
   window.addEventListener('yanta-cycle-view', () => {
-    if (isMobileViewport()) {
-      setView(state.view === 'preview' ? 'edit' : 'preview');
-      return;
-    }
+    // Phones have one view (see setView).
+    if (isMobileViewport()) return;
 
     setView(state.view === 'split' ? 'preview' : state.view === 'preview' ? 'edit' : 'split');
   });
@@ -4165,9 +4206,7 @@ function handleGlobalKey(e) {
   else if (meta && e.key === '/') {
     e.preventDefault();
 
-    if (isMobileViewport()) {
-      setView(state.view === 'preview' ? 'edit' : 'preview');
-    } else {
+    if (!isMobileViewport()) {
       setView(state.view === 'split' ? 'preview' : 'split');
     }
   }

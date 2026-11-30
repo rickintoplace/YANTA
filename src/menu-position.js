@@ -9,6 +9,20 @@
 
 const MARGIN = 8;
 
+/*
+  The bottom of what is actually visible. With the on-screen keyboard up,
+  iOS keeps window.innerHeight at full height and shrinks only the visual
+  viewport — a menu clamped to innerHeight lands behind the keyboard.
+*/
+function visibleTop() {
+  return window.visualViewport ? window.visualViewport.offsetTop : 0;
+}
+
+function visibleBottom() {
+  const vv = window.visualViewport;
+  return vv ? Math.min(window.innerHeight, vv.offsetTop + vv.height) : window.innerHeight;
+}
+
 let contextMenuWatcher = null;
 
 /**
@@ -35,15 +49,18 @@ export function positionMenuAt(menu, x, y, { align = 'start', margin = MARGIN } 
 
   // Prefer flipping above the pointer; only clamp when it does not fit either
   // way, so the menu never covers the thing it was opened on.
-  if (top + rect.height > window.innerHeight - margin) {
+  const minTop = visibleTop() + margin;
+  const maxBottom = visibleBottom() - margin;
+
+  if (top + rect.height > maxBottom) {
     const flipped = y - rect.height - 6;
 
-    top = flipped >= margin
+    top = flipped >= minTop
       ? flipped
-      : Math.max(margin, window.innerHeight - rect.height - margin);
+      : Math.max(minTop, maxBottom - rect.height);
   }
 
-  if (top < margin) top = margin;
+  if (top < minTop) top = minTop;
 
   menu.style.left = `${Math.round(left)}px`;
   menu.style.top = `${Math.round(top)}px`;

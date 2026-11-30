@@ -6213,3 +6213,360 @@ html[data-store-app] a[href="/pricing"] {
 }
 .yanta-live .cm-line.cm-md-hr { border-top: 0; }
 .yanta-live .cm-md-fence { color: color-mix(in srgb, var(--text-faint) 70%, transparent); }
+
+/* ============================================================
+   One note surface on the phone (2026-11)
+   ------------------------------------------------------------
+   Phones: no bottom bar under the note, no view switch. Writing
+   tools ride on the keyboard (.yanta-kbbar, editor/keyboard-bar.js);
+   everything else is in the header's ⋯ menu.
+   ============================================================ */
+
+@media (max-width: 760px) {
+  .head-actions {
+    display: none !important;
+  }
+
+  .panes {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* Room to scroll the last line above the keyboard bar. */
+  html.has-keyboard-bar #editor .cm-content {
+    padding-bottom: calc(var(--yanta-kbbar-h, 52px) + 24px);
+  }
+
+  /* The title is the note's first, largest line — as in Apple Notes.
+     (Over the 16px input rule against iOS zoom: larger never zooms.) */
+  #editor .cm-content .yanta-cm-title-widget .yanta-note-title-mirror {
+    font-size: clamp(26px, 7.6vw, 34px) !important;
+    line-height: 1.2;
+  }
+
+  .yanta-note-head-plain {
+    background: transparent !important;
+    border-color: transparent !important;
+  }
+}
+
+/* Split needs room; between phone and desktop there is none. */
+@media (max-width: 880px) {
+  .yanta-view-toggle {
+    display: none !important;
+  }
+}
+
+/* The pane switcher belongs to the right half of the split view only. */
+.app:not([data-view="split"]) .yanta-preview-pane-switcher {
+  display: none !important;
+}
+
+/* ---------- Keyboard bar ---------- */
+
+.yanta-kbbar {
+  position: fixed;
+  z-index: 125;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  background: color-mix(in srgb, var(--bg-elev) 96%, transparent);
+  border-top: 1px solid var(--border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-family: var(--font);
+  touch-action: manipulation;
+}
+
+.yanta-kbbar[hidden] {
+  display: none !important;
+}
+
+.yanta-kbbar.no-keyboard {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.yanta-kbbar-row {
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  padding: 0 max(4px, env(safe-area-inset-right)) 0 max(4px, env(safe-area-inset-left));
+}
+
+.yanta-kbbar-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+.yanta-kbbar-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.yanta-kbbar-btn,
+.yanta-kbbar-format button {
+  flex: 0 0 auto;
+  width: 42px;
+  height: 40px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.yanta-kbbar-btn:active,
+.yanta-kbbar-format button:active {
+  background: var(--bg-elev-2);
+}
+
+.yanta-kbbar-btn.active {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+
+.yanta-kbbar-btn.is-done {
+  margin-left: 4px;
+  border-left: 1px solid var(--border);
+  border-radius: 0 10px 10px 0;
+  color: var(--text-dim);
+}
+
+.yanta-kbbar-format {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 0 max(4px, env(safe-area-inset-right)) 0 max(4px, env(safe-area-inset-left));
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+.yanta-kbbar-format[hidden] {
+  display: none !important;
+}
+
+.yanta-kbbar-format::-webkit-scrollbar {
+  display: none;
+}
+
+.yanta-kbbar-format .sep {
+  flex: 0 0 1px;
+  align-self: stretch;
+  margin: 10px 4px;
+  background: var(--border);
+}
+
+/* ---------- Locked notes ---------- */
+
+.yanta-lock-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-elev);
+  color: var(--text-dim);
+  font: 600 13px/1 var(--font);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.yanta-lock-chip[hidden] {
+  display: none !important;
+}
+
+.yanta-lock-chip:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+/* Read-only: no caret, and the text reads like a page, not a field. */
+.app[data-note-readonly] #editor .cm-content {
+  caret-color: transparent;
+  cursor: default;
+}
+
+/* ---------- Outline and links sheet ---------- */
+
+.yanta-note-info .ys-body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.yanta-note-info-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.yanta-note-info-heading,
+.yanta-note-info-backlink {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: 500 15px/1.35 var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.yanta-note-info-heading:active,
+.yanta-note-info-backlink:active,
+.yanta-note-info-heading:hover,
+.yanta-note-info-backlink:hover {
+  background: var(--bg-elev-2);
+}
+
+.yanta-note-info-backlink span {
+  color: var(--text-dim);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.yanta-note-info-empty {
+  margin: 0;
+  padding: 4px 12px;
+  color: var(--text-faint);
+  font-size: 14px;
+}
+
+/* A first "# Title" line repeating the note title (notes.js). */
+.preview .pv-line.pv-title-repeat {
+  display: none;
+}
+
+/* ============================================================
+   Live preview: what the preview pane used to be needed for
+   (editor/live-preview.js) — callouts, footnotes, tables and
+   embedded notes, drawn in the editor itself.
+   ============================================================ */
+
+#editor .cm-line.yanta-live-callout {
+  padding-left: 14px !important;
+  padding-right: 12px !important;
+  border-left: 4px solid var(--accent);
+  background: rgba(110, 168, 254, 0.08);
+  color: var(--text);
+  font-style: normal;
+  box-shadow: none;
+}
+
+#editor .cm-line.yanta-live-callout.is-title {
+  padding-top: 8px !important;
+  font-weight: 700;
+  border-top-right-radius: 8px;
+}
+
+#editor .cm-line.yanta-live-callout.is-last {
+  padding-bottom: 8px !important;
+  border-bottom-right-radius: 8px;
+}
+
+#editor .cm-line.yanta-live-callout * {
+  font-style: normal;
+}
+
+#editor .cm-line.yanta-live-callout-info,
+#editor .cm-line.yanta-live-callout-important { border-left-color: var(--accent-2); background: rgba(167, 139, 250, 0.08); }
+#editor .cm-line.yanta-live-callout-tip { border-left-color: var(--green); background: rgba(74, 222, 128, 0.07); }
+#editor .cm-line.yanta-live-callout-warning { border-left-color: var(--yellow); background: rgba(251, 191, 36, 0.08); }
+#editor .cm-line.yanta-live-callout-caution { border-left-color: var(--red); background: rgba(248, 113, 113, 0.08); }
+#editor .cm-line.yanta-live-callout-fold { border-left-color: var(--text-faint); background: var(--bg-elev); }
+#editor .cm-line.yanta-live-callout-quote { border-left-color: var(--text-faint); background: transparent; }
+
+.yanta-live-callout-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 8px;
+  vertical-align: -3px;
+  color: var(--accent);
+}
+
+.yanta-live-callout-mark svg { display: block; }
+.yanta-live-callout-info,
+.yanta-live-callout-important { color: var(--accent-2); }
+.yanta-live-callout-tip { color: var(--green); }
+.yanta-live-callout-warning { color: var(--yellow); }
+.yanta-live-callout-caution { color: var(--red); }
+.yanta-live-callout-fold,
+.yanta-live-callout-quote { color: var(--text-faint); }
+
+.yanta-live-callout-label {
+  color: var(--text);
+  font-weight: 700;
+}
+
+#editor .yanta-live-fnref {
+  font-size: 0.72em;
+  vertical-align: super;
+  line-height: 0;
+  color: var(--accent);
+}
+
+#editor .yanta-live-fndef {
+  font-size: 0.85em;
+  color: var(--accent);
+  font-weight: 600;
+  margin-right: 0.35em;
+}
+
+/* Blocks drawn whole. Spacing as padding — see .yanta-cm-block. */
+#editor .cm-content .yanta-live-block {
+  max-width: none;
+  margin: 0;
+  padding: 6px 0;
+  white-space: normal;
+  cursor: pointer;
+}
+
+#editor .cm-content .yanta-live-table {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+#editor .cm-content .yanta-live-table table {
+  min-width: 50%;
+}
+
+#editor .cm-content .yanta-live-block .pv-line {
+  min-height: 0;
+}
+
+#editor .cm-content .yanta-live-block .pv-hidden-line {
+  display: none;
+}
+
+.app[data-note-readonly] #editor .cm-content .yanta-live-block {
+  cursor: default;
+}

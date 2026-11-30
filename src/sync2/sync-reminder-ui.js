@@ -143,9 +143,11 @@ import {
     const style = document.createElement('style');
     style.id = 'yanta-sync-reminder-css';
     style.textContent = `
-  /* Never over a drawing or a presentation: it covered the drawing tools. */
+  /* Never over a drawing or a presentation: it covered the drawing tools.
+     Nor over the phone's writing tools (editor/keyboard-bar.js). */
   body:has(.yanta-draw-modal:not([hidden])) .yanta-sync-reminder,
-  body.yanta-slideshow-active .yanta-sync-reminder {
+  body.yanta-slideshow-active .yanta-sync-reminder,
+  html.has-keyboard-bar .yanta-sync-reminder {
     display: none !important;
   }
 
@@ -417,6 +419,9 @@ import {
   
   async function shouldShowReminder() {
     if (!currentSurfaceAllowsReminder()) return false;
+
+    // Not in the middle of writing on a phone; the next change asks again.
+    if (document.documentElement.classList.contains('has-keyboard-bar')) return false;
 
     if (visibleModalOpen()) return false;
 

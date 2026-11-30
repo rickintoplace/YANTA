@@ -149,6 +149,7 @@ function sanitizeHtml(html) {
   // Dadurch müssen die Lucide-SVGs nicht als Markdown-HTML durch den Sanitizer.
   const allowedAdmIcons = new Set([
     'info',
+    'circle-alert',
     'check',
     'star',
     'x',

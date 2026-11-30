@@ -28,6 +28,7 @@ import {
 } from './editor/editor-shortcuts-cm.js';
 import { tableEditing } from './editor/table-cm.js';
 import { livePreview, refreshLiveTitle } from './editor/live-preview.js';
+import { keyboardBarHeight, keyboardHeight } from './editor/keyboard-bar.js';
 import { recipeNutritionField } from './recipes/nutrition/nutrition-cm.js';
 
 let view = null;
@@ -37,6 +38,9 @@ let applyingYUpdate = false;
 
 const themeCompartment = new Compartment();
 const editableCompartment = new Compartment();
+// False while the note is read-only and its checkboxes must not tick
+// either (setEditorReadOnly).
+let taskEditsAllowed = true;
 // Markdown characters shown only on the cursor's line (editor/live-preview.js).
 const livePreviewCompartment = new Compartment();
 export const SHOW_MARKDOWN_KEY = 'yanta.editor.showMarkdown';
@@ -509,7 +513,7 @@ class TaskCheckboxWidget extends WidgetType {
     cb.addEventListener('click', (e) => {
       e.preventDefault();
       const v = view;
-      if (!v) return;
+      if (!v || !taskEditsAllowed) return;
       const line = v.state.doc.lineAt(this.lineFrom);
       const m = /^(\s*[-*+]\s+\[)([ xX])(\])/.exec(line.text);
       if (!m) return;
@@ -543,13 +547,19 @@ function fenceStateAt(doc, pos) {
 
 function forVisibleLines(view, fn) {
   const doc = view.state.doc;
+  // Visible ranges split by a block widget can meet inside one line;
+  // each line is handed out once, in order (builders need sorted input).
+  let done = 0;
   for (const range of view.visibleRanges) {
     const startLine = doc.lineAt(range.from);
     const ctx = { inFence: fenceStateAt(doc, startLine.from) };
     for (let p = startLine.from; p <= range.to;) {
       const line = doc.lineAt(p);
       const info = classifyLine(line.text, ctx);
-      fn(line, info);
+      if (line.number > done) {
+        done = line.number;
+        fn(line, info);
+      }
       if (info.type === 'fence') ctx.inFence = !!info.opens;
       if (line.to >= doc.length) break;
       p = line.to + 1;
@@ -1403,7 +1413,8 @@ function wikilinkClickHandler() {
 // ============================================================
 function pasteHandler() {
   return EditorView.domEventHandlers({
-    paste(e) {
+    paste(e, v) {
+      if (v.state.readOnly) return false;
       const items = e.clipboardData?.items || [];
       for (const it of items) {
         if (it.type && it.type.startsWith('image/')) {
@@ -1444,6 +1455,10 @@ function dropHandler() {
       return false;
     },
     drop(e, view) {
+      if (view.state.readOnly) {
+        e.preventDefault();
+        return true;
+      }
       const types = [...(e.dataTransfer.types || [])];
       // Find caret position for the drop.
       const pos = view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? view.state.doc.length;
@@ -1941,6 +1956,7 @@ class EditorTitleWidget extends WidgetType {
     input.placeholder = i18n('note.untitledPlaceholder');
     input.autocomplete = 'off';
     input.spellcheck = false;
+    input.readOnly = !!view?.state.readOnly;
 
     const commitInput = () => {
       const c = $('noteTitle');
@@ -2252,6 +2268,12 @@ export function mountEditor(host, { noteId, awarenessUser }) {
       indentWithTab,
     ]),
     placeholder(i18n('editor.placeholder')),
+    // On a phone the keyboard and the bar on it cover the bottom of the
+    // editor; the cursor is kept above both (editor/keyboard-bar.js).
+    EditorView.scrollMargins.of(() => {
+      const covered = keyboardBarHeight() + keyboardHeight();
+      return covered ? { bottom: covered + 16 } : null;
+    }),
     themeCompartment.of(yantaTheme),
     editableCompartment.of([]),
     livePreviewCompartment.of(livePreviewOn ? livePreviewExtension() : []),
@@ -2289,11 +2311,16 @@ export function refreshEditorTitle() {
   view?.dispatch({ effects: refreshLiveTitle.of(null) });
 }
 
-// Hard read-only for notes the user may not edit (e.g. mounted from a
-// shared space with a read role). Blocks both keyboard input and
-// programmatic transactions at the state level.
-export function setEditorReadOnly(readOnly) {
+// Read-only for notes that may not be edited here (notes.js,
+// noteReadOnlyReason): no keyboard, no input. `allowTasks` keeps the
+// checkboxes working — a locked note of one's own, not a shared one.
+export function setEditorReadOnly(readOnly, { allowTasks = false } = {}) {
+  taskEditsAllowed = !readOnly || allowTasks;
   if (!view) return;
+  // The title lives in a widget of its own; it follows the text.
+  view.dom.querySelectorAll('.yanta-cm-title-widget input').forEach((input) => {
+    input.readOnly = !!readOnly;
+  });
   view.dispatch({
     effects: editableCompartment.reconfigure(
       readOnly
@@ -2325,7 +2352,8 @@ export function focusEditorEnd() {
 }
 
 export function insertAtCursor(text) {
-  if (!view) return;
+  // A locked or read-only note takes nothing in, from any menu.
+  if (!view || view.state.readOnly) return;
   const sel = view.state.selection.main;
   view.dispatch({
     changes: { from: sel.from, to: sel.to, insert: text },
@@ -2335,7 +2363,7 @@ export function insertAtCursor(text) {
 }
 
 export function insertTextAtCoords(text, clientX, clientY) {
-  if (!view) return false;
+  if (!view || view.state.readOnly) return false;
 
   const raw = String(text || '').trim();
   if (!raw) return false;

@@ -9,7 +9,6 @@
 import {
   $,
   state,
-  store,
   lucide,
 } from './core.js';
 import { t } from './i18n/index.js';
@@ -27,8 +26,26 @@ export function isSidePaneOpen(kind = null) {
   return kind ? active.kind === kind : true;
 }
 
+/*
+  A side pane needs the split layout, but only while it is open: the view
+  before it comes back when it closes (takeViewBeforeSidePane), and the
+  stored default is never touched. Storing "split" here used to turn
+  every vault into a split-view vault the first time a pane opened.
+*/
+let viewBeforePane = null;
+
+export function takeViewBeforeSidePane() {
+  const v = viewBeforePane;
+  viewBeforePane = null;
+  return v;
+}
+
 function forceSplitView() {
   const app = $('app');
+
+  if (state.view !== 'split' && viewBeforePane == null) {
+    viewBeforePane = state.view;
+  }
 
   state.view = 'split';
 
@@ -47,7 +64,7 @@ function forceSplitView() {
   $('btn-view-split')?.classList.toggle('active', true);
   $('btn-view-preview')?.classList.toggle('active', false);
 
-  store.settings.set('view', 'split');
+  window.dispatchEvent(new CustomEvent('yanta-view-changed', { detail: { view: 'split' } }));
 }
 
 export function openSidePane({

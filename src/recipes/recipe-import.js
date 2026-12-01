@@ -29,9 +29,9 @@ import {
   urlsInText,
 } from './recipe-parse.js';
 
-const SETTING_KEY = 'recipes.v1';
+import { RECIPES_FOLDER_NAMES as KNOWN_FOLDER_NAMES, RECIPES_SETTING_KEY as SETTING_KEY, rememberRecipesFolder } from './recipe-folder.js';
+
 const RECIPE_ICON = 'chef-hat';
-const KNOWN_FOLDER_NAMES = ['Recipes', 'Rezepte', 'Recetas', 'Recettes', 'レシピ'];
 
 // ---------------------------------------------------------------
 // Reading
@@ -233,6 +233,7 @@ async function ensureRecipesFolder() {
   if (config?.folderId !== folder.id) {
     await store.settings.set(SETTING_KEY, { ...(config || {}), folderId: folder.id });
   }
+  rememberRecipesFolder(folder.id);
 
   return folder;
 }

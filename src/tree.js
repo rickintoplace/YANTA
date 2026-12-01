@@ -4,6 +4,7 @@
 // ============================================================
 
 import { isFolderHiddenFromAi } from './ai/ai-visibility.js';
+import { addRecipeMenuItems } from './recipes/recipe-folder.js';
 import { $, el, uid, state, store, lucide, safeCssColor, toast, actionToast, isSpaceMountedFolder } from './core.js';
 import {
   makePrivateMenuItem,
@@ -2153,6 +2154,7 @@ function trashFolderRow(folder, depth = 0) {
         'hr',
         {
           label: t('tree.trash.deleteFolderEllipsis'),
+          icon: 'shredder',
           danger: true,
           action: async () => {
             const ok = await yantaConfirm({
@@ -2892,6 +2894,7 @@ function folderMenu(e, f, { inside = false } = {}) {
       icon: 'folder-plus',
       action: () => newFolder(f.id),
     },
+    ...addRecipeMenuItems(f.id, t('tree.menu.addRecipe')),
     {
       label: t('tree.menu.selectFolderContents'),
       icon: 'square-check-big',

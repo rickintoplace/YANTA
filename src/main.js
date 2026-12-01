@@ -1798,6 +1798,40 @@ function pulseRoutinePayloadFrom(input = location.href) {
   );
 }
 
+/*
+  "Save to YANTA" from the bookmarks bar (recipes/recipe-sheet.js
+  recipeBookmarkletHref) opens "#save-recipe=<page url>&text=<selection>".
+  Same capture-then-clear shape as the links above; the sheet opens once
+  the boot splash is gone.
+*/
+function saveRecipeLinkFrom(input = location.href) {
+  let hash = '';
+  try {
+    hash = new URL(input, location.href).hash;
+  } catch {
+    hash = String(input || '');
+  }
+  const params = new URLSearchParams(String(hash).replace(/^#/, ''));
+  if (!params.has('save-recipe')) return null;
+  const url = String(params.get('save-recipe') || '').trim();
+  const text = String(params.get('text') || '').trim();
+  if (!/^https?:\/\//i.test(url) && !text) return null;
+  return { url: /^https?:\/\//i.test(url) ? url : '', text };
+}
+
+let queuedSaveRecipe = null;
+
+function requestSaveRecipe(link) {
+  if (!link) return;
+  if (!excalidrawImportBootFinished) {
+    queuedSaveRecipe = link;
+    return;
+  }
+  import('./recipes/recipe-sheet.js')
+    .then((m) => m.openRecipeImport({ url: link.url, text: link.url ? '' : link.text }))
+    .catch((err) => console.warn('[YANTA Recipes] could not open the recipe sheet', err));
+}
+
 function clearPulseRoutineUrl() {
   history.replaceState({}, '', location.pathname + location.search);
 }
@@ -1908,6 +1942,12 @@ function flushQueuedExcalidrawLibraryImport() {
     queuedPulseRoutinePayload = '';
     runPulseRoutineImport(payload);
   }
+
+  if (queuedSaveRecipe) {
+    const link = queuedSaveRecipe;
+    queuedSaveRecipe = null;
+    requestSaveRecipe(link);
+  }
 }
 
 /*
@@ -1986,6 +2026,12 @@ async function init() {
     capture-then-clear shape as the library link above, and for the same
     reason: the review dialog must not render behind the boot splash.
   */
+  const bootSaveRecipe = saveRecipeLinkFrom();
+  if (bootSaveRecipe) {
+    history.replaceState({}, '', location.pathname + location.search);
+    requestSaveRecipe(bootSaveRecipe);
+  }
+
   const bootRoutinePayload = pulseRoutinePayloadFrom();
   if (bootRoutinePayload) {
     console.info('[YANTA] Pending Pulse routine import (boot)');
@@ -2041,6 +2087,13 @@ async function init() {
 
   window.addEventListener('hashchange', (event) => {
     consumePulseRoutineFrom('hashchange', event.newURL);
+  });
+
+  window.addEventListener('hashchange', (event) => {
+    const link = saveRecipeLinkFrom(event.newURL);
+    if (!link) return;
+    if (saveRecipeLinkFrom(location.href)) history.replaceState({}, '', location.pathname + location.search);
+    requestSaveRecipe(link);
   });
 
   /*
@@ -3448,15 +3501,18 @@ function bindEvents() {
     showMenu(r.left, r.bottom + 4, [
       {
         label: t('app.import.files'),
+        icon: 'file-up',
         action: () => $('importFile')?.click(),
       },
       {
         label: t('app.import.folder'),
+        icon: 'folder-up',
         action: () => $('importFolder')?.click(),
       },
       'hr',
       {
         label: t('app.import.dropHint'),
+        icon: 'hand',
         action: () => toast(t('app.import.dropToast')),
       },
     ]);
@@ -4347,11 +4403,36 @@ function setupGlobalDropImport() {
     overlay.hidden = false;
     highlight(text ? target.folderEl : null);
 
+    /*
+      Fallback only. A pointer that holds still gets a dragover every
+      350 ± 200 ms (HTML spec), so a short timer hid the hint as soon as
+      the user stopped moving. Leaving the window ends it (below).
+    */
     clearTimeout(hideTimer);
-    hideTimer = setTimeout(hide, 120);
+    hideTimer = setTimeout(hide, 1500);
+  });
+
+  /*
+    Enter/leave pairs per element: the drag has left the window when the
+    count is back at zero. dragenter on the new element fires before
+    dragleave on the old one, so moving inside the page never hits zero.
+  */
+  let depth = 0;
+  window.addEventListener('dragenter', () => { depth++; });
+  window.addEventListener('dragleave', () => {
+    depth = Math.max(0, depth - 1);
+    if (depth === 0) {
+      clearTimeout(hideTimer);
+      hide();
+    }
+  });
+  window.addEventListener('dragend', () => {
+    depth = 0;
+    hide();
   });
 
   window.addEventListener('drop', async (e) => {
+    depth = 0;
     const file = isFileDrag(e);
     const text = !file && isTextDrag(e);
     internalDrag = false;

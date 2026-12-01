@@ -393,9 +393,11 @@ export default {
     captureHint: '今日のジャーナルへ',
     addSource: 'ソースとして追加',
     addSourceHint: 'サイトにフィードがある場合',
+    saveRecipe: 'レシピとして保存',
+    saveRecipeHint: 'ページから材料と手順を取り込みます',
     sourceFailed: 'このリンクのフィードが見つかりません',
     overlayTitle: 'ドロップしてYANTAに追加',
-    overlayText: '日時は予定に・フィードやチャンネルのリンクはソースに・それ以外はノートに',
+    overlayText: '日時は予定に・レシピは保存・フィードやチャンネルのリンクはソースに・それ以外はノートに',
     overlayFolder: 'フォルダにドロップするとそこに保存します',
   },
   shareTarget: {
@@ -512,6 +514,11 @@ export default {
       newPlaceholder: 'フォルダ名',
       create: '作成',
       failed: 'フォルダを作成できませんでした。',
+    },
+    bookmarklet: {
+      label: 'YANTA に保存',
+      hint: 'このボタンをブックマークバーにドラッグすると、どのページからでもワンクリックでレシピを保存できます。',
+      drag: 'クリックではなく、ブックマークバーにドラッグしてください。',
     },
     nutrition: {
       title: '栄養成分',
@@ -914,6 +921,7 @@ export default {
       open: '開く',
       newNoteHere: 'ここに新しいノート',
       newSubFolder: '新しいサブフォルダー',
+      addRecipe: 'レシピを追加',
       selectFolderContents: 'フォルダーの内容を選択',
       shareFolder: 'フォルダーを共有…',
       sharedWorkspace: '共有ワークスペース…',

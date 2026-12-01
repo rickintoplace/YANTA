@@ -397,9 +397,11 @@ export default {
     captureHint: 'Ins heutige Journal',
     addSource: 'Als Quelle hinzufügen',
     addSourceHint: 'Falls die Seite einen Feed hat',
+    saveRecipe: 'Als Rezept speichern',
+    saveRecipeHint: 'Zutaten und Schritte von der Seite',
     sourceFailed: 'Für diesen Link wurde kein Feed gefunden',
     overlayTitle: 'Loslassen, um es in YANTA zu übernehmen',
-    overlayText: 'Termine werden Events · Feed- und Kanal-Links werden Quellen · alles andere eine Notiz',
+    overlayText: 'Termine werden Events · Rezepte werden gespeichert · Feed- und Kanal-Links werden Quellen · alles andere eine Notiz',
     overlayFolder: 'Auf einen Ordner ziehen, um es dort abzulegen',
   },
   shareTarget: {
@@ -521,6 +523,11 @@ export default {
       newPlaceholder: 'Name des Ordners',
       create: 'Anlegen',
       failed: 'Der Ordner konnte nicht angelegt werden.',
+    },
+    bookmarklet: {
+      label: 'In YANTA speichern',
+      hint: 'Zieh diesen Knopf in deine Lesezeichenleiste – dann speicherst du Rezepte mit einem Klick von jeder Webseite.',
+      drag: 'In die Lesezeichenleiste ziehen, nicht anklicken.',
     },
     nutrition: {
       title: 'Nährwerte',
@@ -929,6 +936,7 @@ export default {
       open: 'Öffnen',
       newNoteHere: 'Neue Notiz hier',
       newSubFolder: 'Neuer Unterordner',
+      addRecipe: 'Rezept einfügen',
       selectFolderContents: 'Ordnerinhalt auswählen',
       shareFolder: 'Ordner teilen…',
       sharedWorkspace: 'Geteilter Arbeitsbereich…',

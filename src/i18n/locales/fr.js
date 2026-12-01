@@ -397,9 +397,11 @@ export default {
     captureHint: 'Dans le journal du jour',
     addSource: 'Ajouter comme source',
     addSourceHint: 'Si le site a un flux',
+    saveRecipe: 'Enregistrer comme recette',
+    saveRecipeHint: 'Ingrédients et étapes de la page',
     sourceFailed: 'Aucun flux trouvé pour ce lien',
     overlayTitle: 'Déposez pour ajouter à YANTA',
-    overlayText: 'Les dates deviennent des événements · les liens de flux et de chaînes des sources · le reste une note',
+    overlayText: 'Les dates deviennent des événements · les recettes sont enregistrées · les liens de flux et de chaînes des sources · le reste une note',
     overlayFolder: 'Déposez sur un dossier pour le ranger là',
   },
   shareTarget: {
@@ -521,6 +523,11 @@ export default {
       newPlaceholder: 'Nom du dossier',
       create: 'Créer',
       failed: 'Le dossier n’a pas pu être créé.',
+    },
+    bookmarklet: {
+      label: 'Enregistrer dans YANTA',
+      hint: 'Faites glisser ce bouton dans votre barre de favoris pour enregistrer des recettes depuis n’importe quelle page en un clic.',
+      drag: 'Faites-le glisser dans la barre de favoris au lieu de cliquer.',
     },
     nutrition: {
       title: 'Valeurs nutritionnelles',
@@ -929,6 +936,7 @@ export default {
       open: 'Ouvrir',
       newNoteHere: 'Nouvelle note ici',
       newSubFolder: 'Nouveau sous-dossier',
+      addRecipe: 'Ajouter une recette',
       selectFolderContents: 'Sélectionner le contenu du dossier',
       shareFolder: 'Partager le dossier…',
       sharedWorkspace: 'Espace partagé…',

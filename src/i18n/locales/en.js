@@ -404,9 +404,11 @@ export default {
     captureHint: 'Into today’s journal',
     addSource: 'Add as source',
     addSourceHint: 'If the site has a feed',
+    saveRecipe: 'Save as recipe',
+    saveRecipeHint: 'Ingredients and steps from the page',
     sourceFailed: 'No feed found for this link',
     overlayTitle: 'Drop to add to YANTA',
-    overlayText: 'Dates become events · feed and channel links become sources · anything else a note',
+    overlayText: 'Dates become events · recipes get saved · feed and channel links become sources · anything else a note',
     overlayFolder: 'Drop on a folder to file it there',
   },
   shareTarget: {
@@ -528,6 +530,11 @@ export default {
       newPlaceholder: 'Folder name',
       create: 'Create',
       failed: 'The folder could not be created.',
+    },
+    bookmarklet: {
+      label: 'Save to YANTA',
+      hint: 'Drag this button to your bookmarks bar to save recipes from any web page with one click.',
+      drag: 'Drag it to the bookmarks bar rather than clicking it.',
     },
     nutrition: {
       title: 'Nutrients',
@@ -936,6 +943,7 @@ export default {
       open: 'Open',
       newNoteHere: 'New note here',
       newSubFolder: 'New sub-folder',
+      addRecipe: 'Add recipe',
       selectFolderContents: 'Select folder contents',
       shareFolder: 'Share folder…',
       sharedWorkspace: 'Shared workspace…',

@@ -6,6 +6,7 @@ import {
   extractPageMeta,
   extractStructuredRecipe,
   isLikelyRecipeUrl,
+  recipeUrlKind,
   parseRecipeText,
   recipeCounts,
   recipeToMarkdown,
@@ -202,6 +203,14 @@ Teig kneten.`);
 });
 
 describe('urls and platforms', () => {
+  it('tells a recipe site from a social post', () => {
+    expect(recipeUrlKind('https://www.chefkoch.de/rezepte/123/x.html')).toBe('recipe');
+    expect(recipeUrlKind('https://example.com/blog/recipes/best-bread')).toBe('recipe');
+    expect(recipeUrlKind('https://www.instagram.com/reel/abc/')).toBe('social');
+    expect(recipeUrlKind('https://www.youtube.com/watch?v=abc')).toBe('social');
+    expect(recipeUrlKind('https://example.com/news')).toBeNull();
+  });
+
   it('detects platforms', () => {
     expect(socialPlatform('https://www.instagram.com/reel/abc/?igsh=x')).toBe('instagram');
     expect(socialPlatform('https://vm.tiktok.com/ZMabc/')).toBe('tiktok');

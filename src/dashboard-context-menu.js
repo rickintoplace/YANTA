@@ -24,6 +24,7 @@ import {
   } from './core.js';
 
   import { t } from './i18n/index.js';
+  import { addRecipeMenuItems } from './recipes/recipe-folder.js';
   
   import {
     openNote,
@@ -836,12 +837,14 @@ import {
     const items = [
       {
         label: t('tree.menu.open'),
+        icon: 'file-text',
         // icon: 'file-text', <-- still possible, but handled centrally
         // danger: true, <-- would give it danger color
         action: () => openNote(note.id),
       },
       {
         label: t('tree.menu.rename'),
+        icon: 'pencil',
         action: () => {
           window.dispatchEvent(new CustomEvent('yanta-dashboard-rename-note', {
             detail: {
@@ -852,32 +855,39 @@ import {
       },
       {
         label: t('tree.menu.iconColor'),
+        icon: 'palette',
         action: () => editAppearance([key]),
       },
       {
         label: note.pinned ? t('tree.menu.unpin') : t('tree.menu.pin'),
+        icon: note.pinned ? 'pin-off' : 'pin',
         action: () => setPinned([key], !note.pinned),
       },
       'hr',
       {
         label: t('tree.menu.moveToFolder'),
+        icon: 'folder-input',
         action: () => moveKeysToFolder([key]),
       },
       {
         label: t('tree.menu.duplicate'),
+        icon: 'copy',
         action: () => duplicateNotes([key]),
       },
       {
         label: t('graph.menu.copyWikilink'),
+        icon: 'link',
         action: () => copyText(`[[${note.title || t('note.untitled')}]]`, t('graph.wikilinkCopied')),
       },
       {
         label: t('dashMenu.copyNoteId'),
+        icon: 'hash',
         action: () => copyText(note.id, t('dashMenu.noteIdCopied')),
       },
       'hr',
       {
         label: note.spaceId ? t('tree.menu.sharedNote') : t('tree.menu.shareNote'),
+        icon: 'users',
         action: async () => {
           const { openUnifiedShareModal } = await import('./public-share/public-share-ui.js');
           openUnifiedShareModal({ noteId: note.id });
@@ -890,10 +900,12 @@ import {
         'hr',
         {
           label: t('dashMenu.openLinkedEvent'),
+          icon: 'calendar-clock',
           action: () => openLinkedEvent(ev.id),
         },
         {
           label: t('dashMenu.unlinkEvent'),
+          icon: 'calendar-x',
           action: () => unlinkLinkedEvent(ev.id),
         }
       );
@@ -903,10 +915,12 @@ import {
       'hr',
       {
         label: note.archived ? t('tree.menu.unarchive') : t('tree.menu.archive'),
+        icon: note.archived ? 'archive-restore' : 'archive',
         action: () => archiveKeys([key], !note.archived),
       },
       {
         label: t('dashMenu.delete'),
+        icon: 'trash',
         danger: true,
         action: () => deleteKeys([key]),
       }
@@ -921,6 +935,7 @@ import {
     return [
       {
         label: t('dashMenu.openFolder'),
+        icon: 'folder-open',
         action: () => openFolderInDashboard(folder.id, {
           push: true,
         }),
@@ -928,6 +943,7 @@ import {
       'hr',
       {
         label: t('tree.menu.newNoteHere'),
+        icon: 'file-plus',
         action: () => runCreateAction('note', {
           folderId: folder.id,
           source: 'dashboard-context-menu',
@@ -935,6 +951,7 @@ import {
       },
       {
         label: t('dashMenu.newChecklistHere'),
+        icon: 'list-checks',
         action: () => runCreateAction('list', {
           folderId: folder.id,
           source: 'dashboard-context-menu',
@@ -942,6 +959,7 @@ import {
       },
       {
         label: t('dashMenu.newDrawingHere'),
+        icon: 'line-squiggle',
         action: () => runCreateAction('drawing', {
           folderId: folder.id,
           source: 'dashboard-context-menu',
@@ -949,14 +967,17 @@ import {
       },
       {
         label: t('tree.menu.newSubFolder'),
+        icon: 'folder-plus',
         action: () => runCreateAction('folder', {
           folderId: folder.id,
           source: 'dashboard-context-menu',
         }),
       },
+      ...addRecipeMenuItems(folder.id, t('tree.menu.addRecipe')),
       'hr',
       {
         label: t('tree.menu.rename'),
+        icon: 'pencil',
         action: () => {
           window.dispatchEvent(new CustomEvent('yanta-dashboard-rename-folder', {
             detail: {
@@ -967,14 +988,17 @@ import {
       },
       {
         label: t('tree.menu.iconColor'),
+        icon: 'palette',
         action: () => editAppearance([key]),
       },
       {
         label: t('tree.menu.moveToFolder'),
+        icon: 'folder-input',
         action: () => moveKeysToFolder([key]),
       },
       {
         label: folder.spaceId ? t('tree.menu.sharedWorkspace') : t('tree.menu.shareFolder'),
+        icon: 'users',
         action: async () => {
           const { openUnifiedShareModal } = await import('./public-share/public-share-ui.js');
           openUnifiedShareModal({ folderId: folder.id });
@@ -982,6 +1006,7 @@ import {
       },
       {
         label: t('dashMenu.selectContents'),
+        icon: 'square-check-big',
         action: () => {
           const keys = [key];
   
@@ -1001,10 +1026,12 @@ import {
       'hr',
       {
         label: folder.archived ? t('tree.menu.unarchiveFolder') : t('tree.menu.archiveFolder'),
+        icon: folder.archived ? 'archive-restore' : 'archive',
         action: () => archiveKeys([key], !folder.archived),
       },
       {
         label: t('dashMenu.deleteFolder'),
+        icon: 'trash',
         danger: true,
         action: () => deleteKeys([key]),
       },
@@ -1016,8 +1043,11 @@ import {
     const hasSelection = getDashboardSelectedKeys().length > 0;
   
     const items = [
+      // Inside Recipes, adding a recipe is what this folder is for.
+      ...addRecipeMenuItems(folderId, t('tree.menu.addRecipe')),
       {
         label: folderId ? t('graph.menu.newNoteInFolder') : t('shareTarget.target.note'),
+        icon: 'file-plus',
         action: () => runCreateAction('note', {
           folderId,
           source: 'dashboard-context-menu-empty',
@@ -1033,6 +1063,7 @@ import {
       },
       {
         label: folderId ? t('dashMenu.newDrawingInFolder') : t('dashMenu.newDrawing'),
+        icon: 'line-squiggle',
         action: () => runCreateAction('drawing', {
           folderId,
           source: 'dashboard-context-menu-empty',
@@ -1040,6 +1071,7 @@ import {
       },
       {
         label: folderId ? t('dashMenu.newFolderHere') : t('tree.newFolder'),
+        icon: 'folder-plus',
         action: () => runCreateAction('folder', {
           folderId,
           source: 'dashboard-context-menu-empty',
@@ -1056,12 +1088,14 @@ import {
       'hr',
       {
         label: t('dashMenu.searchNotes'),
+        icon: 'search',
         action: () => {
           window.dispatchEvent(new CustomEvent('yanta-expand-sidebar-search'));
         },
       },
       {
         label: t('dashMenu.selectAllVisible'),
+        icon: 'square-check-big',
         action: () => selectAllVisibleDashboardItems(),
       },
     ];
@@ -1069,6 +1103,7 @@ import {
     if (hasSelection) {
       items.push({
         label: t('tree.bulk.clearSelection'),
+        icon: 'x',
         action: () => clearDashboardSelection(),
       });
     }
@@ -1097,38 +1132,46 @@ import {
       'hr',
       {
         label: t('tree.menu.iconColor'),
+        icon: 'palette',
         action: () => editAppearance(keys),
       },
       {
         label: t('dashMenu.pinSelected'),
+        icon: 'pin',
         disabled: !anyUnpinned,
         action: () => setPinned(keys, true),
       },
       {
         label: t('dashMenu.unpinSelected'),
+        icon: 'pin-off',
         disabled: !anyPinned,
         action: () => setPinned(keys, false),
       },
       {
         label: t('tree.bulk.moveSelectedToFolder'),
+        icon: 'folder-input',
         action: () => moveKeysToFolder(keys),
       },
       {
         label: t('dashMenu.duplicateSelected'),
+        icon: 'copy',
         disabled: notes.length === 0,
         action: () => duplicateNotes(keys),
       },
       {
         label: anyArchived ? t('dashMenu.unarchiveSelected') : t('dashMenu.archiveSelected'),
+        icon: anyArchived ? 'archive-restore' : 'archive',
         action: () => archiveKeys(keys, !anyArchived),
       },
       'hr',
       {
         label: t('tree.bulk.clearSelection'),
+        icon: 'x',
         action: () => clearDashboardSelection(),
       },
       {
         label: t('dashMenu.deleteSelected'),
+        icon: 'trash',
         danger: true,
         action: () => deleteKeys(keys),
       },

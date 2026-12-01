@@ -7,8 +7,12 @@
 //     (the same parser and second look as the share sheet);
 //   - text dropped on a calendar day without a date of its own becomes
 //     an event on that day;
+//   - a recipe — a link to a food site or recipe page, or text that
+//     reads as one — opens the recipe sheet; so does anything dropped on
+//     (or pasted into) the Recipes folder or one of its subfolders;
 //   - anything else asks once whether to make a note of it — in the
-//     folder it was dropped on, or the one open on the dashboard.
+//     folder it was dropped on, or the one open on the dashboard. A link
+//     can also become a recipe from there (first choice for social posts).
 //
 // main.js decides that a drop is ours (external, not onto an editor or
 // another drop zone) and passes the target; this module only routes.
@@ -20,6 +24,8 @@ import { getLocale, t } from '../i18n/index.js';
 import { draftEventFromText } from '../calendar-text-event.js';
 import { dateOrderForLocale } from '../calendar-text-parse.js';
 import { handleEventText } from './share-router.js';
+import { isUsableRecipe, parseRecipeText, recipeUrlKind } from '../recipes/recipe-parse.js';
+import { isRecipesFolder } from '../recipes/recipe-folder.js';
 
 const TITLE_MAX = 80;
 
@@ -101,9 +107,22 @@ async function createNote(text, folderId) {
   });
 }
 
+async function openRecipe({ url = '', text = '', folderId = null }) {
+  const { openRecipeImport } = await import('../recipes/recipe-sheet.js');
+  openRecipeImport({ url, text: url ? '' : text, folderId: folderId || null });
+  return 'recipe';
+}
+
+/** Text that reads as a recipe (ingredients and steps), as in the share router. */
+function looksLikeRecipe(text) {
+  if (String(text || '').length < 40) return false;
+  const { recipe, score } = parseRecipeText(text);
+  return score >= 3 && isUsableRecipe(recipe);
+}
+
 /**
  * Routes a drop. Resolves to what happened: 'source', 'event', 'note',
- * 'capture' or null (cancelled / nothing to do).
+ * 'capture', 'recipe' or null (cancelled / nothing to do).
  *
  * @param {object} drop
  * @param {string} drop.text      text/plain of the drag
@@ -116,10 +135,23 @@ export async function routeDroppedText({ text = '', uriList = '', folderId = und
   if (!source) return null;
 
   const url = droppedUrl(source, uriList);
+  const targetFolder = folderId !== undefined ? folderId : (state.dashboardFolderId || null);
+  // The folder open on the dashboard counts only while the dashboard shows it.
+  const intentFolder = folderId !== undefined ? folderId : (state.surface === 'dashboard' ? state.dashboardFolderId : null);
+
+  // Dropped on, or pasted into, the Recipes folder: that is the intent.
+  if (!date && isRecipesFolder(intentFolder)) {
+    return openRecipe({ url, text: source, folderId: intentFolder });
+  }
 
   if (url && isSubscribableUrl(url)) {
     return (await addSource(url)) ? 'source' : null;
   }
+
+  const urlKind = url ? recipeUrlKind(url) : null;
+  if (urlKind === 'recipe') return openRecipe({ url });
+  // Before the date parser: "20 Min." in a recipe is not an appointment.
+  if (!url && !date && looksLikeRecipe(source)) return openRecipe({ text: source });
 
   const draft = url ? null : draftEventFromText(source, { dateOrder: dateOrderForLocale(getLocale()) });
 
@@ -141,13 +173,18 @@ export async function routeDroppedText({ text = '', uriList = '', folderId = und
     return 'event';
   }
 
-  const targetFolder = folderId !== undefined ? folderId : (state.dashboardFolderId || null);
   const { yantaChoice } = await import('../dialogs.js');
 
+  // A social post is often a recipe: then saving it as one comes first.
+  const social = urlKind === 'social';
+  const recipeChoice = { id: 'recipe', icon: 'chef-hat', primary: social, label: t('drop.saveRecipe'), hint: t('drop.saveRecipeHint') };
   const choices = [
-    { id: 'note', icon: 'file-plus', primary: true, label: t('drop.createNoteIn', { folder: folderName(targetFolder) }) },
+    ...(social ? [recipeChoice] : []),
+    { id: 'note', icon: 'file-plus', primary: !social, label: t('drop.createNoteIn', { folder: folderName(targetFolder) }) },
     { id: 'capture', icon: 'zap', label: t('drop.capture'), hint: t('drop.captureHint') },
   ];
+  // Page text that did not read as a recipe on its own may still be one.
+  if (!social && (url || (source.length > 120 && source.includes('\n')))) choices.push(recipeChoice);
   if (url) choices.push({ id: 'source', icon: 'rss', label: t('drop.addSource'), hint: t('drop.addSourceHint') });
 
   const preview = source.length > 160 ? `${source.slice(0, 159)}…` : source;
@@ -172,6 +209,8 @@ export async function routeDroppedText({ text = '', uriList = '', folderId = und
   }
 
   if (choice === 'source') return (await addSource(url)) ? 'source' : null;
+
+  if (choice === 'recipe') return openRecipe({ url, text: source });
 
   return null;
 }

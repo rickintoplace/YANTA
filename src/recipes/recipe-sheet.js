@@ -76,7 +76,27 @@ function errorMessage(err) {
  * @param title      a title the share sheet carried
  * @param imageFile  a shared screenshot/photo — read by the AI
  */
-export function openRecipeImport({ url = '', text = '', title = '', imageFile = null } = {}) {
+/*
+  "Save to YANTA" for the bookmarks bar: on any page, it opens YANTA with
+  that page (and the selected text, if any) in this sheet — the desktop
+  counterpart of the phone's share sheet. Handled by the #save-recipe=
+  deep link in main.js.
+*/
+export function recipeBookmarkletHref(origin = location.origin) {
+  const target = `${origin}/?app#save-recipe=`;
+  return `javascript:(()=>{const u=encodeURIComponent(location.href),s=String(getSelection()||'').slice(0,15000);` +
+    `window.open('${target}'+u+(s?'&text='+encodeURIComponent(s):''),'_blank')})()`;
+}
+
+function bookmarkletHtml() {
+  // Bookmarks bars are a desktop thing.
+  if (window.matchMedia('(pointer: coarse)').matches) return '';
+  return `
+    <p class="yrc-bm">${lucide('bookmark-plus', 15)}<span>${escapeHtml(t('recipes.bookmarklet.hint'))}</span>
+      <a class="yrc-bm-link" href="${escapeAttr(recipeBookmarkletHref())}" draggable="true" data-bookmarklet>${lucide('chef-hat', 14)}${escapeHtml(t('recipes.bookmarklet.label'))}</a></p>`;
+}
+
+export function openRecipeImport({ url = '', text = '', title = '', imageFile = null, folderId: initialFolderId = null } = {}) {
   injectCss();
 
   const s = openSurface({
@@ -95,8 +115,9 @@ export function openRecipeImport({ url = '', text = '', title = '', imageFile = 
   let editedTitle = '';
   let ticket = 0;
 
-  // Where it goes: null = the Recipes folder (the default, every time).
-  let folderId = null;
+  // Where it goes: null = the Recipes folder (the default, every time),
+  // or the folder the recipe was dropped on / added from.
+  let folderId = initialFolderId || null;
   let folderOpen = false;
   let folderQuery = '';
   let creatingFolder = false;
@@ -132,7 +153,8 @@ export function openRecipeImport({ url = '', text = '', title = '', imageFile = 
       <details class="yrc-paste" ${pasteOpen || (!url && text) ? 'open' : ''}>
         <summary>${escapeHtml(t('recipes.ask.pasteToggle'))}</summary>
         <textarea data-text rows="7" placeholder="${escapeAttr(t('recipes.ask.pastePlaceholder'))}">${escapeHtml(text)}</textarea>
-      </details>`;
+      </details>
+      ${bookmarkletHtml()}`;
     setFoot(`
       <span class="ys-grow"></span>
       <button class="btn" type="button" data-cancel>${escapeHtml(t('common.cancel'))}</button>
@@ -155,6 +177,22 @@ export function openRecipeImport({ url = '', text = '', title = '', imageFile = 
     s.foot.querySelector('[data-go]').addEventListener('click', go);
     urlInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') go();
+    });
+    // Page text pasted into the link field belongs in the text box.
+    urlInput.addEventListener('paste', (e) => {
+      const pasted = e.clipboardData?.getData('text/plain') || '';
+      if (!pasted.trim() || /^\s*https?:\/\/\S+\s*$/i.test(pasted)) return;
+      e.preventDefault();
+      const details = s.body.querySelector('details.yrc-paste');
+      details.open = true;
+      pasteOpen = true;
+      textInput.value = pasted;
+      textInput.focus();
+    });
+    s.body.querySelector('[data-bookmarklet]')?.addEventListener('click', (e) => {
+      // Run from here it would only reopen this page; it belongs in the bookmarks bar.
+      e.preventDefault();
+      toast(t('recipes.bookmarklet.drag'));
     });
     requestAnimationFrame(() => (url || !text ? urlInput : textInput).focus());
   };
@@ -511,6 +549,11 @@ function injectCss() {
 /* Block flow, not grid: a grid row sizes an aspect-ratio box before its width is known. */
 .yrc .ys-body > * { margin: 0; }
 .yrc .ys-body > * + * { margin-top: var(--space-3); }
+.yrc-bm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border); font-size: var(--text-sm); color: var(--text-dim); }
+.yrc-bm > svg { flex: none; }
+.yrc-bm > span { flex: 1 1 14em; min-width: 0; }
+.yrc-bm-link { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border: 1px dashed var(--accent); border-radius: 999px; color: var(--accent); font-weight: 600; text-decoration: none; cursor: grab; white-space: nowrap; }
+.yrc-bm-link:active { cursor: grabbing; }
 .yrc-hero { width: 100%; aspect-ratio: 16 / 9; max-width: 100%; border-radius: var(--radius-control); overflow: hidden; background: var(--bg-elev-2); }
 .yrc-seg + .ys-dim, .yrc-ai + .ys-dim { margin-top: var(--space-2); }
 .yrc-ai { display: inline-flex; align-items: center; gap: 6px; }

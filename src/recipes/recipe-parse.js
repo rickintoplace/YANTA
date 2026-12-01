@@ -737,13 +737,21 @@ const FOOD_HOSTS = /(chefkoch|lecker|essen-und-trinken|kitchenstories|eatsmarter
 
 /** A recipe is a likely reason to share this link. */
 export function isLikelyRecipeUrl(rawUrl = '') {
+  return !!recipeUrlKind(rawUrl);
+}
+
+/**
+ * 'recipe' for a food site or a recipe path (the link is a recipe),
+ * 'social' for a social post (often a recipe, often not), else null.
+ */
+export function recipeUrlKind(rawUrl = '') {
   const s = String(rawUrl || '');
-  if (!/^https?:\/\//i.test(s)) return false;
-  if (FOOD_HOSTS.test(s)) return true;
-  if (/\/(?:rezept|rezepte|recipe|recipes|recette|recettes|receta|recetas|ricetta|ricette|recept|recepten|kochen|backen)\b/i.test(s)) return true;
-  if (/(?:rezept|recipe|recette|receta|ricetta)/i.test(s)) return true;
+  if (!/^https?:\/\//i.test(s)) return null;
+  if (FOOD_HOSTS.test(s)) return 'recipe';
+  if (/\/(?:rezept|rezepte|recipe|recipes|recette|recettes|receta|recetas|ricetta|ricette|recept|recepten|kochen|backen)\b/i.test(s)) return 'recipe';
+  if (/(?:rezept|recipe|recette|receta|ricetta)/i.test(s)) return 'recipe';
   // Social video is where most recipes are found nowadays.
-  return ['instagram', 'tiktok', 'pinterest', 'youtube', 'facebook'].includes(socialPlatform(s));
+  return ['instagram', 'tiktok', 'pinterest', 'youtube', 'facebook'].includes(socialPlatform(s)) ? 'social' : null;
 }
 
 /** Number of ingredients and steps — what makes a recipe a recipe. */

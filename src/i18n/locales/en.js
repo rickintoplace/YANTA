@@ -535,6 +535,11 @@ export default {
       label: 'Save to YANTA',
       hint: 'Drag this button to your bookmarks bar to save recipes from any web page with one click.',
       drag: 'Drag it to the bookmarks bar rather than clicking it.',
+      copy: 'Copy code',
+      copied: 'Code copied – paste it as the bookmark’s address',
+      copyFailed: 'Could not copy',
+      noDrag: 'Dragging does not work?',
+      manual: 'Copy the code, then right-click the bookmarks bar → “Add bookmark…”, name it “{name}” and paste the code as the address.',
     },
     nutrition: {
       title: 'Nutrients',

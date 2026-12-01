@@ -528,6 +528,11 @@ export default {
       label: 'Enregistrer dans YANTA',
       hint: 'Faites glisser ce bouton dans votre barre de favoris pour enregistrer des recettes depuis n’importe quelle page en un clic.',
       drag: 'Faites-le glisser dans la barre de favoris au lieu de cliquer.',
+      copy: 'Copier le code',
+      copied: 'Code copié : collez-le comme adresse du favori',
+      copyFailed: 'Copie impossible',
+      noDrag: 'Le glisser ne fonctionne pas ?',
+      manual: 'Copiez le code, puis clic droit sur la barre de favoris → « Ajouter un marque-page… », nommez-le « {name} » et collez le code comme adresse.',
     },
     nutrition: {
       title: 'Valeurs nutritionnelles',

@@ -528,6 +528,11 @@ export default {
       label: 'In YANTA speichern',
       hint: 'Zieh diesen Knopf in deine Lesezeichenleiste – dann speicherst du Rezepte mit einem Klick von jeder Webseite.',
       drag: 'In die Lesezeichenleiste ziehen, nicht anklicken.',
+      copy: 'Code kopieren',
+      copied: 'Code kopiert – jetzt als Adresse des Lesezeichens einfügen',
+      copyFailed: 'Kopieren ging nicht',
+      noDrag: 'Ziehen klappt nicht?',
+      manual: 'Code kopieren, dann Rechtsklick auf die Lesezeichenleiste → „Lesezeichen hinzufügen…“, als Name „{name}“ und als Adresse den Code einfügen.',
     },
     nutrition: {
       title: 'Nährwerte',

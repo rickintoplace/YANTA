@@ -88,12 +88,35 @@ export function recipeBookmarkletHref(origin = location.origin) {
     `window.open('${target}'+u+(s?'&text='+encodeURIComponent(s):''),'_blank')})()`;
 }
 
+/*
+  Firefox does not take a javascript: link dragged from a page into the
+  bookmarks bar (it refuses the drop). There the bookmark is made by
+  hand: copy the code, "Add bookmark…", paste it as the address.
+*/
+const IS_FIREFOX = /firefox\//i.test(navigator.userAgent || '');
+
 function bookmarkletHtml() {
   // Bookmarks bars are a desktop thing.
   if (window.matchMedia('(pointer: coarse)').matches) return '';
+  const copy = `<button type="button" class="btn yrc-bm-copy" data-bookmarklet-copy>${lucide('copy', 14)}<span>${escapeHtml(t('recipes.bookmarklet.copy'))}</span></button>`;
+  if (IS_FIREFOX) {
+    return `
+    <div class="yrc-bm">${lucide('bookmark-plus', 15)}<span>${escapeHtml(t('recipes.bookmarklet.manual', { name: t('recipes.bookmarklet.label') }))}</span>${copy}</div>`;
+  }
   return `
-    <p class="yrc-bm">${lucide('bookmark-plus', 15)}<span>${escapeHtml(t('recipes.bookmarklet.hint'))}</span>
-      <a class="yrc-bm-link" href="${escapeAttr(recipeBookmarkletHref())}" draggable="true" data-bookmarklet>${lucide('chef-hat', 14)}${escapeHtml(t('recipes.bookmarklet.label'))}</a></p>`;
+    <div class="yrc-bm">${lucide('bookmark-plus', 15)}<span>${escapeHtml(t('recipes.bookmarklet.hint'))}</span>
+      <a class="yrc-bm-link" href="${escapeAttr(recipeBookmarkletHref())}" draggable="true" data-bookmarklet>${lucide('chef-hat', 14)}${escapeHtml(t('recipes.bookmarklet.label'))}</a>
+      <details class="yrc-bm-alt"><summary>${escapeHtml(t('recipes.bookmarklet.noDrag'))}</summary>
+        <p>${escapeHtml(t('recipes.bookmarklet.manual', { name: t('recipes.bookmarklet.label') }))}</p>${copy}</details></div>`;
+}
+
+async function copyBookmarklet() {
+  try {
+    await navigator.clipboard.writeText(recipeBookmarkletHref());
+    toast(t('recipes.bookmarklet.copied'), 'success');
+  } catch {
+    toast(t('recipes.bookmarklet.copyFailed'), 'error');
+  }
 }
 
 export function openRecipeImport({ url = '', text = '', title = '', imageFile = null, folderId: initialFolderId = null } = {}) {
@@ -189,6 +212,7 @@ export function openRecipeImport({ url = '', text = '', title = '', imageFile = 
       textInput.value = pasted;
       textInput.focus();
     });
+    s.body.querySelector('[data-bookmarklet-copy]')?.addEventListener('click', copyBookmarklet);
     s.body.querySelector('[data-bookmarklet]')?.addEventListener('click', (e) => {
       // Run from here it would only reopen this page; it belongs in the bookmarks bar.
       e.preventDefault();
@@ -554,6 +578,11 @@ function injectCss() {
 .yrc-bm > span { flex: 1 1 14em; min-width: 0; }
 .yrc-bm-link { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border: 1px dashed var(--accent); border-radius: 999px; color: var(--accent); font-weight: 600; text-decoration: none; cursor: grab; white-space: nowrap; }
 .yrc-bm-link:active { cursor: grabbing; }
+.yrc-bm-copy { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; font-size: var(--text-sm); }
+.yrc-bm-alt { flex: 1 1 100%; }
+.yrc-bm-alt summary { cursor: pointer; width: fit-content; }
+.yrc-bm-alt > * + * { margin-top: var(--space-2); }
+.yrc-bm-alt p { margin: var(--space-2) 0 0; }
 .yrc-hero { width: 100%; aspect-ratio: 16 / 9; max-width: 100%; border-radius: var(--radius-control); overflow: hidden; background: var(--bg-elev-2); }
 .yrc-seg + .ys-dim, .yrc-ai + .ys-dim { margin-top: var(--space-2); }
 .yrc-ai { display: inline-flex; align-items: center; gap: 6px; }

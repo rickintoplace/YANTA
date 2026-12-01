@@ -4342,6 +4342,36 @@ function externalDropTarget(target) {
   return { ownHandler, folderId, date, folderEl: treeFolder?.querySelector(':scope > .tree-row') || dashFolder || null };
 }
 
+const IMAGE_URL = /\.(?:jpe?g|png|gif|webp|avif|svg|bmp|heic)(?:[?#]|$)/i;
+
+/**
+ * The page a dragged picture links to, or ''. Browsers send the dragged
+ * markup as text/html (`<a href="…"><img …></a>`); Firefox also names the
+ * link in text/x-moz-url. A link to the picture itself (galleries) is not
+ * a page, so the picture wins then.
+ */
+function linkBehindImage(dt) {
+  if (!dt) return '';
+  const ok = (href, src = '') => /^https?:\/\//i.test(href) && !IMAGE_URL.test(href) && href !== src;
+  let src = '';
+  try {
+    const html = dt.getData('text/html');
+    if (html) {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      src = doc.querySelector('img[src]')?.getAttribute('src') || '';
+      const href = doc.querySelector('a[href]')?.getAttribute('href') || '';
+      if (ok(href, src)) return href;
+    }
+  } catch {}
+  const firstLine = (type) => String(dt.getData(type) || '').split(/\r?\n/).find((l) => l && !l.startsWith('#'))?.trim() || '';
+  const moz = firstLine('text/x-moz-url');
+  if (ok(moz, src)) return moz;
+  // Only with the picture's own address to compare: otherwise the list
+  // may just be the picture.
+  const listed = src ? firstLine('text/uri-list') : '';
+  return ok(listed, src) ? listed : '';
+}
+
 function setupGlobalDropImport() {
   const overlay = $('dropOverlay');
   const overlayTitle = overlay?.querySelector('.drop-overlay-title');
@@ -4357,11 +4387,29 @@ function setupGlobalDropImport() {
     text within the editor — and keep their own handling.
   */
   let internalDrag = false;
-  document.addEventListener('dragstart', () => { internalDrag = true; }, true);
-  document.addEventListener('dragend', () => { internalDrag = false; }, true);
+  const endInternalDrag = () => { internalDrag = false; };
+  document.addEventListener('dragstart', (e) => {
+    internalDrag = true;
+    /*
+      Important: a drag whose source leaves the DOM while it runs (a card
+      or tree row re-rendered under it) sends dragend to the detached node
+      only — it never reaches document, and the flag used to stay set for
+      good: every link dragged in from outside was then taken for an
+      internal one and ignored, while files still worked. So the source
+      itself reports the end, and the next pointer move ends it anyway
+      (no pointer events fire while a drag is running).
+    */
+    e.target?.addEventListener?.('dragend', endInternalDrag, { once: true });
+  }, true);
+  document.addEventListener('dragend', endInternalDrag, true);
+  window.addEventListener('pointermove', () => { if (internalDrag) internalDrag = false; }, { passive: true });
+  window.addEventListener('pointerdown', endInternalDrag, true);
 
   const types = (e) => [...(e.dataTransfer?.types || [])];
   const isFileDrag = (e) => types(e).includes('Files');
+  // A picture dragged from a web page carries its page context too; it may
+  // be the link to a recipe rather than the picture (see linkBehindImage).
+  const isWebImageDrag = (e) => isFileDrag(e) && (types(e).includes('text/uri-list') || types(e).includes('text/x-moz-url'));
   const isTextDrag = (e) => {
     if (internalDrag || isFileDrag(e)) return false;
     const list = types(e);
@@ -4382,8 +4430,8 @@ function setupGlobalDropImport() {
   };
 
   window.addEventListener('dragover', (e) => {
-    const file = isFileDrag(e);
-    const text = !file && isTextDrag(e);
+    const file = isFileDrag(e) && !isWebImageDrag(e);
+    const text = !file && (isTextDrag(e) || (!internalDrag && isWebImageDrag(e)));
     if (!file && !text) return;
 
     const target = externalDropTarget(e.target);
@@ -4433,8 +4481,11 @@ function setupGlobalDropImport() {
 
   window.addEventListener('drop', async (e) => {
     depth = 0;
-    const file = isFileDrag(e);
-    const text = !file && isTextDrag(e);
+    // A linked picture from a web page means the link (a recipe card's
+    // photo, a product shot): it routes like the link itself.
+    const behind = !internalDrag && isWebImageDrag(e) ? linkBehindImage(e.dataTransfer) : '';
+    const file = isFileDrag(e) && !behind;
+    const text = !file && (isTextDrag(e) || !!behind);
     internalDrag = false;
     if (!file && !text) return;
 
@@ -4454,8 +4505,8 @@ function setupGlobalDropImport() {
 
       const { routeDroppedText } = await import('./share-target/drop-router.js');
       await routeDroppedText({
-        text: e.dataTransfer.getData('text/plain'),
-        uriList: e.dataTransfer.getData('text/uri-list'),
+        text: behind || e.dataTransfer.getData('text/plain'),
+        uriList: behind || e.dataTransfer.getData('text/uri-list'),
         folderId: target.folderId,
         date: target.date,
       }).catch((err) => {

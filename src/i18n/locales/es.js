@@ -528,6 +528,11 @@ export default {
       label: 'Guardar en YANTA',
       hint: 'Arrastra este botón a tu barra de marcadores para guardar recetas de cualquier web con un clic.',
       drag: 'Arrástralo a la barra de marcadores en lugar de hacer clic.',
+      copy: 'Copiar código',
+      copied: 'Código copiado: pégalo como dirección del marcador',
+      copyFailed: 'No se pudo copiar',
+      noDrag: '¿No funciona arrastrar?',
+      manual: 'Copia el código y haz clic derecho en la barra de marcadores → «Añadir marcador…»; ponle de nombre «{name}» y pega el código como dirección.',
     },
     nutrition: {
       title: 'Nutrientes',

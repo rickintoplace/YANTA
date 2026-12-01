@@ -399,6 +399,7 @@ export default {
     addSourceHint: 'Si el sitio tiene un feed',
     saveRecipe: 'Guardar como receta',
     saveRecipeHint: 'Ingredientes y pasos de la página',
+    nothingReadable: 'Al soltarlo no llegó nada que YANTA pueda leer. Copiar y pegar con Ctrl+V siempre funciona.',
     sourceFailed: 'No se encontró ningún feed para este enlace',
     overlayTitle: 'Suelta para añadir a YANTA',
     overlayText: 'Las fechas se convierten en eventos · las recetas se guardan · los enlaces de feeds y canales en fuentes · todo lo demás en una nota',

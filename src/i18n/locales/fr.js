@@ -399,6 +399,7 @@ export default {
     addSourceHint: 'Si le site a un flux',
     saveRecipe: 'Enregistrer comme recette',
     saveRecipeHint: 'Ingrédients et étapes de la page',
+    nothingReadable: 'Rien de lisible pour YANTA n’est arrivé avec ce dépôt. Copier puis coller avec Ctrl+V fonctionne toujours.',
     sourceFailed: 'Aucun flux trouvé pour ce lien',
     overlayTitle: 'Déposez pour ajouter à YANTA',
     overlayText: 'Les dates deviennent des événements · les recettes sont enregistrées · les liens de flux et de chaînes des sources · le reste une note',

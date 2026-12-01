@@ -395,6 +395,7 @@ export default {
     addSourceHint: 'サイトにフィードがある場合',
     saveRecipe: 'レシピとして保存',
     saveRecipeHint: 'ページから材料と手順を取り込みます',
+    nothingReadable: 'ドロップされた内容を YANTA が読み取れませんでした。コピーして Ctrl+V で貼り付ける方法なら確実です。',
     sourceFailed: 'このリンクのフィードが見つかりません',
     overlayTitle: 'ドロップしてYANTAに追加',
     overlayText: '日時は予定に・レシピは保存・フィードやチャンネルのリンクはソースに・それ以外はノートに',

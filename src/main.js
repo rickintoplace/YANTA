@@ -4342,6 +4342,52 @@ function externalDropTarget(target) {
   return { ownHandler, folderId, date, folderEl: treeFolder?.querySelector(':scope > .tree-row') || dashFolder || null };
 }
 
+const HTTP_URL = /https?:\/\/[^\s"'<>]+/i;
+
+/**
+ * Text and link a drop carries, from every place a browser puts them:
+ * text/plain, the URI list, Firefox's text/x-moz-url ("url\ntitle"),
+ * "URL", the link in text/html — and, last, the first web address in any
+ * other text type (what reaches Chrome from Firefox varies by system).
+ */
+function textOfDrop(dt) {
+  if (!dt) return { text: '', link: '' };
+  const get = (type) => {
+    try {
+      return String(dt.getData(type) || '');
+    } catch {
+      return '';
+    }
+  };
+  const firstLine = (value) => value.split(/\r?\n/).map((l) => l.trim()).find((l) => l && !l.startsWith('#')) || '';
+  const isUrl = (value) => /^https?:\/\/\S+$/i.test(value);
+
+  const plain = get('text/plain').trim() || get('text').trim();
+  let link = [get('text/uri-list'), get('text/x-moz-url'), get('URL')].map(firstLine).find(isUrl) || '';
+
+  const html = get('text/html');
+  let htmlText = '';
+  if (html) {
+    try {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      if (!link) link = [...doc.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')).find(isUrl) || '';
+      htmlText = String(doc.body?.textContent || '').trim();
+    } catch {}
+  }
+  if (!link && isUrl(plain)) link = plain;
+  if (!link && !plain) {
+    for (const type of [...(dt.types || [])]) {
+      if (type === 'Files') continue;
+      const found = get(type).match(HTTP_URL)?.[0];
+      if (found) {
+        link = found;
+        break;
+      }
+    }
+  }
+  return { text: plain || htmlText, link };
+}
+
 const IMAGE_URL = /\.(?:jpe?g|png|gif|webp|avif|svg|bmp|heic)(?:[?#]|$)/i;
 
 /**
@@ -4406,15 +4452,24 @@ function setupGlobalDropImport() {
   window.addEventListener('pointerdown', endInternalDrag, true);
 
   const types = (e) => [...(e.dataTransfer?.types || [])];
-  const isFileDrag = (e) => types(e).includes('Files');
+  /*
+    Another browser's drag reaches us through the system, and what arrives
+    differs: from Firefox into Chrome on Linux a link may come as "Files"
+    with no file in it, or with neither text/plain nor text/uri-list. So a
+    file drag needs an actual file item, and anything else from outside
+    counts as text — the drop handler then reads whatever it carries.
+  */
+  const fileItems = (e) => [...(e.dataTransfer?.items || [])].filter((it) => it.kind === 'file').length;
+  const isFileDrag = (e) => types(e).includes('Files') && (fileItems(e) > 0 || !(e.dataTransfer?.items?.length));
   // A picture dragged from a web page carries its page context too; it may
   // be the link to a recipe rather than the picture (see linkBehindImage).
-  const isWebImageDrag = (e) => isFileDrag(e) && (types(e).includes('text/uri-list') || types(e).includes('text/x-moz-url'));
+  const isWebImageDrag = (e) => isFileDrag(e) && types(e).some((t) => t === 'text/uri-list' || t === 'text/x-moz-url' || t === 'text/html');
   const isTextDrag = (e) => {
     if (internalDrag || isFileDrag(e)) return false;
-    const list = types(e);
+    const list = types(e).filter((type) => type !== 'Files');
     if (list.some((type) => type.startsWith('text/yanta'))) return false;
-    return list.includes('text/plain') || list.includes('text/uri-list');
+    // "Files" without a file: accept the drop and see what it holds.
+    return list.length > 0 || types(e).includes('Files');
   };
 
   const highlight = (el) => {
@@ -4503,10 +4558,18 @@ function setupGlobalDropImport() {
       clearTimeout(hideTimer);
       hide();
 
+      const carried = behind ? { text: behind, link: behind } : textOfDrop(e.dataTransfer);
+      if (!carried.text && !carried.link) {
+        // Say so instead of doing nothing; the types tell what arrived.
+        console.info('[YANTA Drop] nothing readable in', types(e));
+        toast(t('drop.nothingReadable'), 'error');
+        return;
+      }
+
       const { routeDroppedText } = await import('./share-target/drop-router.js');
       await routeDroppedText({
-        text: behind || e.dataTransfer.getData('text/plain'),
-        uriList: behind || e.dataTransfer.getData('text/uri-list'),
+        text: carried.text || carried.link,
+        uriList: carried.link,
         folderId: target.folderId,
         date: target.date,
       }).catch((err) => {

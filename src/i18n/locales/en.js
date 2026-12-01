@@ -406,6 +406,7 @@ export default {
     addSourceHint: 'If the site has a feed',
     saveRecipe: 'Save as recipe',
     saveRecipeHint: 'Ingredients and steps from the page',
+    nothingReadable: 'Nothing YANTA can read came with this drop. Copying and pasting with Ctrl+V always works.',
     sourceFailed: 'No feed found for this link',
     overlayTitle: 'Drop to add to YANTA',
     overlayText: 'Dates become events · recipes get saved · feed and channel links become sources · anything else a note',

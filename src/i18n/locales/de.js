@@ -399,6 +399,7 @@ export default {
     addSourceHint: 'Falls die Seite einen Feed hat',
     saveRecipe: 'Als Rezept speichern',
     saveRecipeHint: 'Zutaten und Schritte von der Seite',
+    nothingReadable: 'Mit diesem Ablegen kam nichts an, das YANTA lesen kann. Kopieren und mit Strg+V einfügen geht immer.',
     sourceFailed: 'Für diesen Link wurde kein Feed gefunden',
     overlayTitle: 'Loslassen, um es in YANTA zu übernehmen',
     overlayText: 'Termine werden Events · Rezepte werden gespeichert · Feed- und Kanal-Links werden Quellen · alles andere eine Notiz',

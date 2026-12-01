@@ -595,13 +595,13 @@ export function syncMenu(anchorEl, showMenuFn) {
   const r = anchorEl.getBoundingClientRect();
   const items = [];
   if (sync.handle) {
-    items.push({ label: i18n('sync.legacy.menuSyncNow'), action: () => syncFull(true) });
-    items.push({ label: i18n('sync.legacy.menuPickFolder'), action: syncConnect });
+    items.push({ label: i18n('sync.legacy.menuSyncNow'), icon: 'refresh-cw', action: () => syncFull(true) });
+    items.push({ label: i18n('sync.legacy.menuPickFolder'), icon: 'folder-open', action: syncConnect });
     items.push('hr');
-    items.push({ label: i18n('sync.legacy.menuDisconnect'), danger: true, action: syncDisconnect });
+    items.push({ label: i18n('sync.legacy.menuDisconnect'), icon: 'unplug', danger: true, action: syncDisconnect });
   } else {
-    items.push({ label: i18n('sync.legacy.menuSetUp'), action: openSyncSetup });
-    if (!sync.isAvailable) items.push({ label: i18n('sync.legacy.menuNeedsHttps'), action: () => {} });
+    items.push({ label: i18n('sync.legacy.menuSetUp'), icon: 'folder-sync', action: openSyncSetup });
+    if (!sync.isAvailable) items.push({ label: i18n('sync.legacy.menuNeedsHttps'), icon: 'lock', action: () => {} });
   }
   showMenuFn(r.left, r.top - 4, items);
 }

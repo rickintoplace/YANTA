@@ -6056,6 +6056,7 @@ function openDrawingExportMenu(anchor, noteId, drawingId) {
   showMenu(r.left, r.bottom + 6, [
     {
       label: 'Excalidraw',
+      icon: 'file-json',
       action: () => {
         clearDrawingViewTransitionNames(drawingId);
 
@@ -6066,6 +6067,7 @@ function openDrawingExportMenu(anchor, noteId, drawingId) {
     },
     {
       label: 'WEBP',
+      icon: 'image',
       action: () => {
         clearDrawingViewTransitionNames(drawingId);
 
@@ -6076,6 +6078,7 @@ function openDrawingExportMenu(anchor, noteId, drawingId) {
     },
     {
       label: 'SVG',
+      icon: 'file-code',
       action: () => {
         clearDrawingViewTransitionNames(drawingId);
 
@@ -6086,6 +6089,7 @@ function openDrawingExportMenu(anchor, noteId, drawingId) {
     },
     {
       label: 'PDF',
+      icon: 'file-text',
       action: () => {
         clearDrawingViewTransitionNames(drawingId);
 

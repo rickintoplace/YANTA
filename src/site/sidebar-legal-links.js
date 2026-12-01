@@ -150,9 +150,16 @@ function ensureCss() {
 
 const OTHER_LINKS = LEGAL_LINKS.filter((link) => !CONTRACT_LINKS.includes(link));
 
+// Localized labels get no icon from the label heuristics: name one per page.
+const LINK_ICONS = {
+  cancel: 'file-x', withdraw: 'undo-2', imprint: 'info', privacy: 'shield', terms: 'scroll-text', refunds: 'receipt',
+  accessibility: 'accessibility', deleteAccount: 'user-x', report: 'flag', licenses: 'scale', pricing: 'tag',
+};
+
 function makeMenuItems(links) {
   return links.map((link) => ({
     label: legalLinkLabel(link),
+    icon: LINK_ICONS[link.key] || 'file-text',
     action: () => {
       location.href = legalLinkUrl(link.href);
     },

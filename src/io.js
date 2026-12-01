@@ -886,6 +886,7 @@ export function openExportMenu(anchorBtn, showMenuFn) {
   showMenuFn(r.left, r.bottom + 4, [
     {
       label: t('io.menu.backup'),
+      icon: 'shield-check',
       action: async () => {
         const { exportSyncCapsule } = await import('./sync2/capsule.js');
         await exportSyncCapsule();
@@ -893,16 +894,17 @@ export function openExportMenu(anchorBtn, showMenuFn) {
     },
     {
       label: t('io.menu.saveSyncKey'),
+      icon: 'key-round',
       action: async () => {
         const { copySyncCapsuleRecoveryKey } = await import('./sync2/capsule.js');
         await copySyncCapsuleRecoveryKey();
       },
     },
     'hr',
-    { label: t('io.menu.exportZip'), action: exportAsZip },
+    { label: t('io.menu.exportZip'), icon: 'file-archive', action: exportAsZip },
     'hr',
-    { label: t('io.menu.exportCurrent'), action: () => note && exportNoteAsMd(note) },
-    { label: t('io.menu.exportEvery'), action: exportEveryNoteMd },
-    { label: t('io.menu.exportLegacy'), action: exportBundle },
+    { label: t('io.menu.exportCurrent'), icon: 'file-down', action: () => note && exportNoteAsMd(note) },
+    { label: t('io.menu.exportEvery'), icon: 'files', action: exportEveryNoteMd },
+    { label: t('io.menu.exportLegacy'), icon: 'package', action: exportBundle },
   ]);
 }

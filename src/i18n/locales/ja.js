@@ -1688,6 +1688,8 @@ export default {
     aiGenerated: 'あなたではなく YANTA AI が書きました',
     aiGeneratedBy: 'あなたではなく Pulse ルーティン「{routine}」が書きました',
     emptyFolder: '空のフォルダー',
+    folderCount: { other: '{count} フォルダー' },
+    noteCount: { other: '{count} 件のノート' },
     previewUnavailable: 'プレビューを利用できません',
     emptyNote: '空のノート',
     imageUnavailable: '画像を利用できません',

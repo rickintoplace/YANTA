@@ -1710,6 +1710,8 @@ export default {
     aiGenerated: 'Écrit par YANTA AI, pas par vous',
     aiGeneratedBy: 'Écrit par la routine Pulse « {routine} », pas par vous',
     emptyFolder: 'Dossier vide',
+    folderCount: { one: '{count} dossier', other: '{count} dossiers' },
+    noteCount: { one: '{count} note', other: '{count} notes' },
     previewUnavailable: 'Aperçu indisponible',
     emptyNote: 'Note vide',
     imageUnavailable: 'Image indisponible',

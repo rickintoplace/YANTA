@@ -1459,12 +1459,19 @@ import { EVT, emit, shouldIgnoreInvisibleSyncEvent } from './events.js';
     if (dashboardChildIndex) return dashboardChildIndex;
     const foldersByParent = new Map();
     const notesByFolder = new Map();
+    /*
+      Same filters as the cards themselves (getDashboardItems): a deleted
+      note stays in state.notes with trashed: true, and a folder card
+      used to count it — "5 notes" for a folder that shows 2.
+    */
     for (const f of state.folders.values()) {
+      if (isFolderInTrash(f) || shouldHideFromDashboard(f)) continue;
       const key = f.parentId || null;
       if (!foldersByParent.has(key)) foldersByParent.set(key, []);
       foldersByParent.get(key).push(f);
     }
     for (const n of state.notes.values()) {
+      if (isNoteInTrash(n) || shouldHideFromDashboard(n)) continue;
       const key = n.folderId || null;
       if (!notesByFolder.has(key)) notesByFolder.set(key, []);
       notesByFolder.get(key).push(n);
@@ -3734,11 +3741,11 @@ function folderMetaText(folderCount, noteCount, emptyText = '') {
   const parts = [];
 
   if (folderCount > 0) {
-    parts.push(`${folderCount} folder${folderCount === 1 ? '' : 's'}`);
+    parts.push(i18n('dashboard.folderCount', { count: folderCount }));
   }
 
   if (noteCount > 0) {
-    parts.push(`${noteCount} note${noteCount === 1 ? '' : 's'}`);
+    parts.push(i18n('dashboard.noteCount', { count: noteCount }));
   }
 
   return parts.join(' · ') || emptyText;

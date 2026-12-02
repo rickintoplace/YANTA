@@ -1717,6 +1717,8 @@ export default {
     aiGenerated: 'Written by YANTA AI, not by you',
     aiGeneratedBy: 'Written by the Pulse routine “{routine}”, not by you',
     emptyFolder: 'Empty folder',
+    folderCount: { one: '{count} folder', other: '{count} folders' },
+    noteCount: { one: '{count} note', other: '{count} notes' },
     previewUnavailable: 'Preview unavailable',
     emptyNote: 'Empty note',
     imageUnavailable: 'Image unavailable',

@@ -52,6 +52,8 @@ import {
 } from '../trash.js';
 
 import { isAiSessionNote } from './ai-sessions.js';
+import { eventAuthor, eventSpaceId } from '../spaces/event-author.js';
+import { groupForEvent } from '../calendar-groups.js';
 
 import {
   YANTA_CLOUD_BASE_URL,
@@ -794,6 +796,38 @@ function eventIntersectsRangeForAi(ev, startMs, endMs) {
  *   exclusive for subscribed ones, so both go through eventEndMs first —
  *   one convention out, or the model is a day off half the time.
  */
+/*
+  Which calendar an entry is in, and — in a shared one — who wrote it.
+  Titles there are written from their author's point of view ("Kinder
+  bei mir" by the other parent); the model gets the facts and a hint in
+  the tool description, not a rule.
+*/
+function calendarContextForAi(ev) {
+  const cat = state.calendarCategories.get(ev?.categoryId);
+  const out = {};
+
+  if (cat?.name) out.calendar = String(cat.name);
+
+  // One event entered into several calendars is listed once.
+  try {
+    const group = groupForEvent(ev?.recurrenceMasterId || ev?.id);
+    const others = (group?.ids || [])
+      .filter((id) => id !== (ev?.recurrenceMasterId || ev?.id))
+      .map((id) => state.calendarCategories.get(state.calendarEvents.get(id)?.categoryId)?.name)
+      .filter(Boolean);
+    if (others.length) out.alsoInCalendars = [...new Set(others.map(String))];
+  } catch {}
+
+  if (!eventSpaceId(ev)) return out;
+
+  out.sharedCalendar = true;
+  const author = eventAuthor(ev);
+  if (author?.isMe === true) out.addedBy = 'user';
+  else if (author?.isMe === false) out.addedBy = author.name;
+
+  return out;
+}
+
 function compactCalendarEventForAi(ev, {
   source = 'stored',
 } = {}) {
@@ -810,6 +844,7 @@ function compactCalendarEventForAi(ev, {
     allDay,
 
     categoryId: ev.categoryId || null,
+    ...calendarContextForAi(ev),
     icon: ev.icon || null,
     color: ev.color || null,
 

@@ -11,6 +11,7 @@
 import { state, escapeHtml, escapeAttr, lucide } from './core.js';
 import { t, getLocale } from './i18n/index.js';
 import { openSurface } from './ui/surface.js';
+import { eventAuthorIfOther } from './spaces/event-author.js';
 
 let peek = null;
 
@@ -45,6 +46,7 @@ function linkify(text) {
 export function openCalendarPeek(ev, anchor, { onCopy } = {}) {
   peek?.close();
   const cat = state.calendarCategories.get(ev.categoryId);
+  const author = eventAuthorIfOther(ev);
 
   peek = openSurface({
     kind: 'popover',
@@ -60,6 +62,7 @@ export function openCalendarPeek(ev, anchor, { onCopy } = {}) {
     <p class="ypk-when">${escapeHtml(dateLine(ev))}</p>
     ${ev.location ? `<p class="ypk-line">${lucide('map-pin', 14)}<span>${escapeHtml(ev.location)}</span></p>` : ''}
     ${ev.description ? `<p class="ypk-desc">${linkify(ev.description.slice(0, 1200))}</p>` : ''}
+    ${author ? `<p class="ypk-line ypk-author">${lucide('user-pen', 14)}<span>${escapeHtml(t('calendar.author.addedBy', { name: author.name }))}</span></p>` : ''}
     <p class="ypk-cal"><span class="ypk-dot" style="background:${escapeAttr(cat?.color || 'var(--accent)')}"></span>${escapeHtml(cat?.name || '')}${cat?.spaceId && !cat?.source ? ` · ${escapeHtml(t('peek.viewOnly'))}` : ''}</p>
     ${onCopy ? `<button type="button" class="ys-link ypk-copy" data-copy>${lucide('calendar-plus', 14)}<span>${escapeHtml(t('peek.copy'))}</span></button>` : ''}`;
 

@@ -409,6 +409,49 @@ export function spacePeople(spaceId, { includeSelf = false } = {}) {
   );
 }
 
+/**
+ * One identity as this space knows it: { id, name, avatar, role, isMe }.
+ * Synchronous (render paths). `isMe` is null while this device does not
+ * know its own identity yet — "someone else" must never be a guess.
+ */
+export function spacePerson(spaceId, identity) {
+  const id = String(identity || '');
+  if (!id || id === ANONYMOUS_IDENTITY_LABEL) return null;
+
+  const doc = docFor(spaceId);
+  const me = peekOwnIdentity();
+  const aliasesOf = (x) => (doc ? rosterMap(doc).get(x)?.aliases : null) || [];
+  let isMe = !me
+    ? null
+    : id === me || aliasesOf(me).includes(id) || aliasesOf(id).includes(me);
+
+  if (!doc) return { id, name: localpart(id), avatar: '', role: 'write', isMe };
+
+  const person = personFrom(doc, id, rosterMap(doc).get(id)?.role);
+
+  // An identity from before a switch (Matrix ID → e-mail) that the roster
+  // does not alias: the name this person chose is still theirs.
+  if (isMe === false) {
+    const mine = String(profilesMap(doc).get(me)?.name || '').trim();
+    const theirs = String(profilesMap(doc).get(id)?.name || '').trim();
+    if (mine && theirs && mine === theirs) isMe = true;
+  }
+
+  return { ...person, isMe };
+}
+
+/** The owner of a space, or null while its roster has not arrived. */
+export function spaceOwner(spaceId) {
+  const doc = docFor(spaceId);
+  if (!doc) return null;
+
+  for (const [id, value] of rosterMap(doc)) {
+    if (value?.role === 'owner') return spacePerson(spaceId, id);
+  }
+
+  return null;
+}
+
 async function sha256Hex(text) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text).trim().toLowerCase()));
   return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');

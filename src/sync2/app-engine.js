@@ -46,6 +46,7 @@ import {
   vaultEventsMap,
   vaultCalendarCategoriesMap,
   vaultRssFeedsMap,
+  vaultEventGroupsMap,
   vaultSpacesMap,
   vaultDevicesMap,
   vaultSettingsMap,
@@ -543,6 +544,7 @@ export async function sync2LocalVaultContentFingerprint() {
     calendarCategories: {},
     rssFeeds: {},
     spaces: {},
+    eventGroups: {},
     tombstones: {},
     settings: {},
   };
@@ -584,6 +586,10 @@ export async function sync2LocalVaultContentFingerprint() {
 
     for (const [id, space] of vaultSpacesMap()) {
       snapshot.spaces[id] = stripVolatileVaultFingerprintFields(space);
+    }
+
+    for (const [id, group] of vaultEventGroupsMap()) {
+      snapshot.eventGroups[id] = stripVolatileVaultFingerprintFields(group);
     }
 
     for (const [id, tombstone] of vaultTombstonesMap()) {

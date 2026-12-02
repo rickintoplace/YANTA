@@ -2889,6 +2889,27 @@ export default {
       untilBeforeStart: 'La fecha de fin de la repetición debe ser igual o posterior a la de inicio.',
     },
     defaultName: 'General',
+    author: {
+      chip: 'Añadido por {name} · «{calendar}»',
+      addedBy: 'Añadido por {name}',
+    },
+    perspective: {
+      hint: 'Más claro para los demás: «{suggestion}»',
+      take: 'Usar',
+    },
+    group: {
+      add: 'Añadir también a otro calendario',
+      addPlaceholder: 'También en …',
+      alsoIn: 'También en: {names}',
+      sharedChip: 'Calendario compartido',
+      remove: 'Quitar «{name}»',
+      diverged: '{name} lo cambió en «{calendar}».',
+      divergedChip: '{name} lo cambió en «{calendar}»',
+      someone: 'Alguien',
+      deleteMessage: '«{title}» está en {count} calendarios.',
+      deleteHere: 'Quitar solo de «{name}»',
+      deleteAll: 'Eliminar en todos',
+    },
     share: {
       moveTitle: '¿Mover al calendario compartido?',
       moveMessage: '«{title}» será visible para todas las personas con acceso a «{name}».',

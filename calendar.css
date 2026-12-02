@@ -3709,6 +3709,26 @@
   flex: 0 0 auto;
 }
 
+/* Someone else's entry: their initials, tinted like their avatar. */
+.yanta-cal-event-author {
+  justify-content: center;
+
+  width: 14px;
+  height: 14px;
+
+  border-radius: 999px;
+
+  background: hsl(var(--person-hue, 210) 55% 45%);
+  color: #fff;
+
+  font-size: 7.5px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0;
+
+  opacity: 1;
+}
+
 /*
   A share whose keys this device lost. Full opacity and a warning colour:
   the whole point is that it must not read as a working share.
@@ -4273,3 +4293,205 @@
 .ycs-empty { padding: 16px 0 6px; display: grid; gap: 6px; font-size: 14px; }
 .ycs-empty p { margin: 0; max-width: 34ch; }
 @media (prefers-reduced-motion: reduce) { .ycs * { animation: none !important; } }
+
+/*
+  "Für die anderen klarer: „Kinder bei Anna“" — one quiet line under the
+  title. No box, no colour: it must not compete with the form.
+*/
+.yanta-calendar-perspective-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+
+  margin: -4px 0 8px;
+
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.yanta-calendar-perspective-text {
+  min-width: 0;
+}
+
+.yanta-calendar-perspective-take,
+.yanta-calendar-perspective-close {
+  padding: 0;
+
+  border: 0;
+  background: none;
+  color: inherit;
+
+  font: inherit;
+  cursor: pointer;
+}
+
+.yanta-calendar-perspective-take {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.yanta-calendar-perspective-take:hover {
+  text-decoration: underline;
+}
+
+.yanta-calendar-perspective-close {
+  display: inline-flex;
+  align-items: center;
+
+  opacity: 0.7;
+}
+
+.yanta-calendar-perspective-close:hover {
+  opacity: 1;
+}
+
+/* An event entered into several calendars: a mini dot per other calendar. */
+.yanta-cal-event-also {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex: 0 0 auto;
+}
+
+.yanta-cal-event-also-dot {
+  width: 5px;
+  height: 5px;
+
+  border-radius: 999px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bg) 70%, transparent);
+}
+
+.yanta-cal-event-diverged {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+
+  opacity: 0.85;
+  line-height: 0;
+}
+
+/* ---- One event in several calendars (editor) ---- */
+.yanta-calendar-category-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.yanta-calendar-category-row > select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* A "+" button; the transparent native select over it does the picking. */
+.yanta-calendar-also-add {
+  position: relative;
+  flex: 0 0 auto;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  align-self: stretch;
+  width: 34px;
+  min-height: 30px;
+
+  border: 1px solid var(--border);
+  border-radius: 8px;
+
+  color: var(--text-dim);
+}
+
+.yanta-calendar-also-add:hover,
+.yanta-calendar-also-add:focus-within {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+.yanta-calendar-also-add select {
+  position: absolute;
+  inset: 0;
+
+  width: 100%;
+  height: 100%;
+
+  opacity: 0;
+  cursor: pointer;
+}
+
+.yanta-calendar-also-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+
+  margin: -4px 0 10px;
+}
+
+.yanta-calendar-also-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+
+  max-width: 100%;
+  padding: 3px 4px 3px 8px;
+
+  border: 1px solid var(--border);
+  border-radius: 999px;
+
+  font-size: 12px;
+}
+
+.yanta-calendar-also-chip-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+}
+
+.yanta-calendar-also-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yanta-calendar-also-chip-shared {
+  display: inline-flex;
+  opacity: 0.7;
+}
+
+.yanta-calendar-also-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 18px;
+  height: 18px;
+  padding: 0;
+
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--text-dim);
+
+  cursor: pointer;
+}
+
+.yanta-calendar-also-chip-remove:hover {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--text);
+}
+
+.yanta-calendar-also-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+
+  flex-basis: 100%;
+
+  color: var(--text-dim);
+  font-size: 12px;
+}

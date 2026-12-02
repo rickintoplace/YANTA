@@ -2850,6 +2850,27 @@ export default {
       untilBeforeStart: '繰り返しの終了日は開始日以降にしてください。',
     },
     defaultName: '一般',
+    author: {
+      chip: '{name}さんが追加 ·「{calendar}」',
+      addedBy: '{name}さんが追加',
+    },
+    perspective: {
+      hint: 'ほかの人にも分かりやすく:「{suggestion}」',
+      take: '使う',
+    },
+    group: {
+      add: 'ほかのカレンダーにも追加',
+      addPlaceholder: 'ほかにも追加…',
+      alsoIn: 'ほかのカレンダー: {names}',
+      sharedChip: '共有カレンダー',
+      remove: '「{name}」から外す',
+      diverged: '{name}さんが「{calendar}」で変更しました。',
+      divergedChip: '{name}さんが「{calendar}」で変更しました',
+      someone: '誰か',
+      deleteMessage: '「{title}」は{count}個のカレンダーにあります。',
+      deleteHere: '「{name}」からだけ削除',
+      deleteAll: 'すべて削除',
+    },
     share: {
       moveTitle: '共有カレンダーに移動しますか？',
       moveMessage: '「{title}」は「{name}」にアクセスできる全員に表示されるようになります。',

@@ -41,6 +41,7 @@ const GUARDED_MAPS = Object.freeze([
   'calendarCategories',
   'rssFeeds',
   'spaces',
+  'eventGroups',
 ]);
 
 /*

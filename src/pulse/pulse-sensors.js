@@ -50,14 +50,34 @@ async function rssNewSensor(since, now) {
   };
 }
 
-function calendarSoonSensor(since, now) {
+/*
+  "Kinder bei mir" in a shared calendar, added by someone else, is their
+  sentence, not the user's: the line says who added it. Loaded lazily —
+  sensors run in the background, the spaces layer may not be needed.
+*/
+async function eventLineMaker() {
+  try {
+    const { eventAuthorIfOther } = await import('../spaces/event-author.js');
+    return (ev) => {
+      const title = ev.title || 'Event';
+      const author = eventAuthorIfOther(ev);
+      return author ? `${title} (added by ${author.name} in a shared calendar)` : title;
+    };
+  } catch {
+    return (ev) => ev.title || 'Event';
+  }
+}
+
+async function calendarSoonSensor(since, now) {
   const upcoming = [];
+  const line = await eventLineMaker();
 
   for (const ev of state.calendarEvents.values()) {
     const start = eventStartMs(ev);
+    if (isEventHiddenFromAi(ev)) continue;
 
     if (start > now && start <= now + CALENDAR_SOON_MS) {
-      upcoming.push({ id: ev.id, title: ev.title || 'Event', start });
+      upcoming.push({ id: ev.id, title: line(ev), start });
     }
   }
 
@@ -73,16 +93,18 @@ function calendarSoonSensor(since, now) {
   };
 }
 
-function calendarChangedSensor(since) {
+async function calendarChangedSensor(since) {
   const changed = [...state.calendarEvents.values()]
     .filter((ev) => Number(ev.updated || 0) > since && !isEventHiddenFromAi(ev));
 
   if (!changed.length) return null;
 
+  const line = await eventLineMaker();
+
   return {
     count: changed.length,
     summary: `${changed.length} calendar event${changed.length === 1 ? '' : 's'} changed since the last run`,
-    sample: changed.slice(0, 8).map((ev) => ev.title || 'Event'),
+    sample: changed.slice(0, 8).map(line),
     eventIds: changed.slice(0, 20).map((ev) => ev.id),
   };
 }

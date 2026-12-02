@@ -1120,6 +1120,10 @@ export const TOOL_REGISTRY = [
       '- Every start/end is the user\'s local wall-clock time with UTC offset, e.g. "2026-08-10T16:30:00+02:00". Report those clock times exactly as given and never convert them.',
       '- All-day events carry plain local dates, e.g. "2026-08-10". Their end is the last day the event covers, inclusive; a one-day event has end equal to start.',
       '- The response repeats the user\'s timezone in `timeZone`.',
+      '',
+      'Shared calendars:',
+      '- Events in a calendar shared with other people have `sharedCalendar: true` and, when known, `addedBy` (a name, or "user" for the user).',
+      '- Such titles are often written from the point of view of whoever added them: "Kinder bei mir" added by Anna most likely means the children are with Anna, not with the user. Keep that in mind when it matters, and ask if it is unclear.',
     ].join('\n'),
     parameters: {
       type: 'object',

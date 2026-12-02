@@ -264,6 +264,13 @@ import {
 } from './spaces/calendar-feed.js';
 
 import { spacePeople } from './spaces/space-people.js';
+import { eventAuthorIfOther, eventEditorIfOther } from './spaces/event-author.js';
+import { spacePerson } from './spaces/space-people.js';
+import { peekOwnIdentity } from './spaces/space-identity.js';
+import { perspectiveSuggestion, speaksInFirstPerson } from './calendar-perspective.js';
+import { calendarEventGroups, groupForEvent, setGroupMembers, leaveGroup } from './calendar-groups.js';
+import { groupChanges, groupCopyOf, planGroupDisplay, sameOccasion } from './calendar-groups-core.js';
+import { personInitials, personHue } from './spaces/people-avatars.js';
 
 const ORIGIN = 'calendar';
 const DEFAULT_CATEGORY_ID = 'cal_default';
@@ -8011,7 +8018,54 @@ export function createCalendarEventsFromDrafts(drafts = []) {
   return saved;
 }
 
-export function putCalendarEvent(patch) {
+/**
+ * Saves one event. An event entered into several calendars carries what
+ * changed to its copies (only the fields that changed — a copy someone
+ * else edited in their own calendar keeps the rest). `propagate: false`
+ * is for writing those copies themselves.
+ */
+export function putCalendarEvent(patch, { propagate = true } = {}) {
+  const before = patch?.id ? state.calendarEvents.get(patch.id) : null;
+  const beforeCopy = before ? safeJsonClone(before) : null;
+  const saved = putSingleCalendarEvent(patch);
+
+  if (saved && beforeCopy && propagate) carryChangesToCopies(beforeCopy, saved);
+
+  return saved;
+}
+
+function categoryWritableHere(categoryId) {
+  const cat = state.calendarCategories.get(categoryId);
+  if (!cat || cat.readonly || cat.source) return false;
+  if (mountedSpaceEventProviderForCategory(categoryId)) return false;
+  const bridge = calendarBridgeForCategory(categoryId);
+  return !bridge || bridge.canWrite;
+}
+
+function carryChangesToCopies(before, saved) {
+  const group = groupForEvent(saved.id);
+  if (!group) return;
+
+  const changes = groupChanges(before, saved);
+  if (!Object.keys(changes).length) return;
+
+  for (const id of group.ids) {
+    if (id === saved.id) continue;
+
+    const copy = state.calendarEvents.get(id);
+    if (!copy || !categoryWritableHere(copy.categoryId)) continue;
+
+    putSingleCalendarEvent({
+      id,
+      categoryId: copy.categoryId,
+      ...changes,
+      // Mounted copies keep their reminders outside the record.
+      reminders: Array.isArray(copy.reminders) ? copy.reminders : personalEventReminders(id),
+    });
+  }
+}
+
+function putSingleCalendarEvent(patch) {
   const existing = patch.id
     ? state.calendarEvents.get(patch.id)
     : null;
@@ -8189,6 +8243,9 @@ export function deleteCalendarEvent(eventId) {
 
     state.calendarEvents.delete(id);
   }
+
+  // Still in several calendars? Then only this one copy is gone.
+  leaveGroup(id);
 
   if (oldNoteId && state.currentNoteId === oldNoteId) {
     requestAnimationFrame(() => {
@@ -8766,6 +8823,45 @@ function calendarEventContent(info) {
     wrap.append(dot);
   }
 
+  // Entered into several calendars: one entry, a dot per other calendar.
+  const groupKey = kind === 'event' && raw ? (raw.recurrenceMasterId || raw.id) : '';
+  const alsoIn = groupKey ? lastGroupPlan.alsoIn.get(groupKey) : null;
+
+  if (alsoIn?.length) {
+    const also = document.createElement('span');
+    also.className = 'yanta-cal-event-also';
+    also.title = i18n('calendar.group.alsoIn', {
+      names: alsoIn.map((id) => {
+        const cat = state.calendarCategories.get(id);
+        return cat ? calendarCategoryLabel(cat) : '';
+      }).filter(Boolean).join(', '),
+    });
+
+    for (const id of alsoIn.slice(0, 3)) {
+      const cat = state.calendarCategories.get(id);
+      const mini = document.createElement('span');
+      mini.className = 'yanta-cal-event-also-dot';
+      mini.style.background = resolveCssColor(cat?.color || '', cssVar('--accent', '#6ea8fe'));
+      also.append(mini);
+    }
+
+    wrap.append(also);
+  }
+
+  if (groupKey && lastGroupPlan.diverged.has(groupKey)) {
+    // A copy someone changed in their own calendar: no longer the same.
+    const split = document.createElement('span');
+    split.className = 'yanta-cal-event-diverged';
+    const editor = eventEditorIfOther(raw);
+    const cat = state.calendarCategories.get(raw.categoryId);
+    split.title = i18n('calendar.group.divergedChip', {
+      name: editor?.name || i18n('calendar.group.someone'),
+      calendar: cat ? calendarCategoryLabel(cat) : '',
+    });
+    split.innerHTML = lucide('split', 11);
+    wrap.append(split);
+  }
+
   if (info.timeText) {
     const timeSpan = document.createElement('span');
     timeSpan.className = 'yanta-cal-event-time';
@@ -8816,13 +8912,27 @@ function calendarEventContent(info) {
     } else if (kind === 'event' && raw && categoryIsSharedAnyRole(raw.categoryId)) {
       // Shared calendars are visible at a glance, on every single chip.
       const cat = state.calendarCategories.get(raw.categoryId);
+      const calendarName = cat ? calendarCategoryLabel(cat) : '';
       const sharedSpan = document.createElement('span');
 
-      sharedSpan.className = 'yanta-cal-event-shared';
-      sharedSpan.title = cat?.spaceId
-        ? i18n('calendar.share.chipWithYou', { name: cat ? calendarCategoryLabel(cat) : '' })
-        : i18n('calendar.share.chipByYou', { name: cat ? calendarCategoryLabel(cat) : '' });
-      sharedSpan.innerHTML = lucide('users', 11);
+      /*
+        Someone else's entry carries their initials: "Kinder bei mir" from
+        the other parent must not read like one's own at first glance.
+      */
+      const author = eventAuthorIfOther(raw);
+
+      if (author) {
+        sharedSpan.className = 'yanta-cal-event-shared yanta-cal-event-author';
+        sharedSpan.style.setProperty('--person-hue', String(personHue(author)));
+        sharedSpan.textContent = personInitials(author);
+        sharedSpan.title = i18n('calendar.author.chip', { name: author.name, calendar: calendarName });
+      } else {
+        sharedSpan.className = 'yanta-cal-event-shared';
+        sharedSpan.title = cat?.spaceId
+          ? i18n('calendar.share.chipWithYou', { name: calendarName })
+          : i18n('calendar.share.chipByYou', { name: calendarName });
+        sharedSpan.innerHTML = lucide('users', 11);
+      }
 
       wrap.append(sharedSpan);
     }
@@ -9605,6 +9715,21 @@ export function cycleCalendarAnalysis(categoryId) {
   return cycleAnalysisFor(cat, [...state.calendarEvents.values()]);
 }
 
+const EMPTY_GROUP_PLAN = Object.freeze({ hidden: new Set(), alsoIn: new Map(), diverged: new Map() });
+// What the last render made of the groups (the chips read it).
+let lastGroupPlan = EMPTY_GROUP_PLAN;
+
+/** How events entered into several calendars are drawn (once, mostly). */
+function groupDisplayPlan(isShown = () => true) {
+  let groups = [];
+  try {
+    groups = calendarEventGroups();
+  } catch {}
+  if (!groups.length) return EMPTY_GROUP_PLAN;
+
+  return planGroupDisplay(groups, (id) => state.calendarEvents.get(id) || null, isShown);
+}
+
 function buildFullCalendarEventsForRange(start, end) {
   const rangeStart = start instanceof Date
     ? start.getTime()
@@ -9616,11 +9741,18 @@ function buildFullCalendarEventsForRange(start, end) {
 
   const out = [];
 
+  const groupPlan = groupDisplayPlan((ev) =>
+    ev.status !== 'cancelled' && categoryForEvent(ev).visible !== false
+  );
+  lastGroupPlan = groupPlan;
+
   for (const ev of state.calendarEvents.values()) {
     const cat = categoryForEvent(ev);
 
     if (cat.visible === false) continue;
     if (ev.status === 'cancelled') continue;
+    // One entry for an event in several calendars.
+    if (groupPlan.hidden.has(ev.id)) continue;
     // Drawn as the cycle layer on the days, not as entries.
     if (isCycleEntryEvent(ev, cat)) continue;
 
@@ -9786,8 +9918,12 @@ export function expandedCalendarRawEventsForRange(start, end, {
   const out = [];
 
   if (includeStored !== false) {
+    // An event in several calendars is one event (and reminds once).
+    const groupPlan = groupDisplayPlan((ev) => ev.status !== 'cancelled');
+
     for (const ev of state.calendarEvents.values()) {
       if (ev.status === 'cancelled') continue;
+      if (groupPlan.hidden.has(ev.id)) continue;
       if (!includeCycleEntries && isCycleEntryEvent(ev)) continue;
 
       if (hasRecurrence(ev)) {
@@ -12320,6 +12456,249 @@ function peekShapeForStoredEvent(ev) {
   return { ...ev, start: startKey, end: endKey };
 }
 
+// ---------------- one event in several calendars ------------------
+
+/** Calendars an entry can be added to as a copy. */
+function groupTargetCategories() {
+  ensureDefaultCalendarCategory();
+  const all = [...state.calendarCategories.values()];
+
+  return all
+    .filter((cat) => !cat.cycle && categoryWritableHere(cat.id))
+    .sort((a, b) => String(a.name).localeCompare(String(b.name)))
+    .map((cat) => ({ id: cat.id, label: calendarDisplayName(cat, all), cat }));
+}
+
+/*
+  The calendar picker stays as it is; a small "+" next to it adds more
+  calendars, shown as chips under it. On save the event is written once
+  per calendar and the copies are tied together (calendar-groups.js).
+*/
+function setupCalendarGroupEditor(modal, { eventId = null } = {}) {
+  const addWrap = modal.querySelector('[data-also-add-wrap]');
+  const addSelect = modal.querySelector('[data-also-add]');
+  const row = modal.querySelector('[data-also-row]');
+  const primarySelect = modal.querySelector('[data-field="categoryId"]');
+  if (!addWrap || !addSelect || !row || !primarySelect) return null;
+
+  const group = eventId ? groupForEvent(eventId) : null;
+  const self = eventId ? state.calendarEvents.get(eventId) : null;
+  const members = new Map(); // categoryId -> id of the copy there
+  const diverged = [];
+
+  for (const id of group?.ids || []) {
+    if (id === eventId) continue;
+    const copy = state.calendarEvents.get(id);
+    if (!copy || members.has(copy.categoryId)) continue;
+
+    members.set(copy.categoryId, id);
+    if (self && !sameOccasion(self, copy)) diverged.push(copy);
+  }
+
+  const wanted = new Set(members.keys());
+
+  const render = () => {
+    const primary = primarySelect.value || DEFAULT_CATEGORY_ID;
+    // Moved into a calendar that already has a copy: that one is it now.
+    wanted.delete(primary);
+
+    const targets = groupTargetCategories();
+    const candidates = targets.filter((t) => t.id !== primary && !wanted.has(t.id));
+
+    addSelect.innerHTML = `
+      <option value="">${escapeHtml(i18n('calendar.group.addPlaceholder'))}</option>
+      ${candidates.map((t) => `<option value="${escapeAttr(t.id)}">${escapeHtml(t.label)}</option>`).join('')}
+    `;
+    addSelect.value = '';
+    addWrap.hidden = candidates.length === 0;
+
+    const chips = [...wanted].map((catId) => {
+      const cat = state.calendarCategories.get(catId);
+      const name = cat ? calendarCategoryLabel(cat) : '';
+      const color = resolveCssColor(cat?.color || '', cssVar('--accent', '#6ea8fe'));
+      const removable = categoryWritableHere(catId);
+
+      return `
+        <span class="yanta-calendar-also-chip" data-also-chip="${escapeAttr(catId)}">
+          <span class="yanta-calendar-also-chip-dot" style="background:${escapeAttr(color)}"></span>
+          <span class="yanta-calendar-also-chip-name">${escapeHtml(name)}</span>
+          ${categoryIsSharedAnyRole(catId) ? `<span class="yanta-calendar-also-chip-shared" title="${escapeAttr(i18n('calendar.group.sharedChip'))}">${lucide('users', 11)}</span>` : ''}
+          ${removable ? `<button type="button" class="yanta-calendar-also-chip-remove" data-also-remove="${escapeAttr(catId)}" aria-label="${escapeAttr(i18n('calendar.group.remove', { name }))}">${lucide('x', 11)}</button>` : ''}
+        </span>
+      `;
+    });
+
+    const notes = diverged
+      .filter((copy) => wanted.has(copy.categoryId))
+      .map((copy) => {
+        const cat = state.calendarCategories.get(copy.categoryId);
+        const editor = eventEditorIfOther(copy);
+        return `<span class="yanta-calendar-also-note">${lucide('split', 12)} ${escapeHtml(i18n('calendar.group.diverged', {
+          name: editor?.name || i18n('calendar.group.someone'),
+          calendar: cat ? calendarCategoryLabel(cat) : '',
+        }))}</span>`;
+      });
+
+    row.innerHTML = chips.join('') + notes.join('');
+    row.hidden = !chips.length;
+  };
+
+  addSelect.addEventListener('change', () => {
+    if (addSelect.value) wanted.add(addSelect.value);
+    render();
+  });
+
+  primarySelect.addEventListener('change', render);
+
+  row.addEventListener('click', (e) => {
+    const remove = e.target.closest('[data-also-remove]');
+    if (!remove) return;
+    wanted.delete(remove.dataset.alsoRemove);
+    render();
+  });
+
+  render();
+
+  return {
+    /** What saving means for the copies. */
+    plan(primaryCategoryId) {
+      return {
+        groupId: group?.id || null,
+        remove: [...members].filter(([catId]) => !wanted.has(catId) || catId === primaryCategoryId).map(([, id]) => id),
+        add: [...wanted].filter((catId) => !members.has(catId) && catId !== primaryCategoryId),
+      };
+    },
+    otherCopies() {
+      return [...members.values()].filter((id) => state.calendarEvents.has(id));
+    },
+  };
+}
+
+/** After the event itself is saved: new copies, and the group's members. */
+function saveCalendarGroup(saved, { groupId = null, add = [] } = {}) {
+  const added = [];
+
+  for (const categoryId of add) {
+    const copy = putCalendarEvent(groupCopyOf(saved, categoryId), { propagate: false });
+    if (copy?.id) added.push(copy.id);
+  }
+
+  const current = groupForEvent(saved.id) || (groupId ? { id: groupId, ids: [] } : null);
+  const ids = current ? [...current.ids] : [];
+  if (!ids.includes(saved.id)) ids.unshift(saved.id);
+  ids.push(...added);
+
+  if (!added.length && current && ids.length === current.ids.length) return;
+  if (ids.length > 1 || current) setGroupMembers(current?.id || null, ids);
+}
+
+// ---------------- "Kinder bei mir": the perspective hint ----------
+
+const PERSPECTIVE_IGNORED_KEY = 'yanta.calendar.perspectiveHint.ignored';
+// Ignored twice (dismissed, or saved without taking it): never again.
+const PERSPECTIVE_IGNORE_LIMIT = 2;
+const PERSPECTIVE_PAUSE_MS = 900;
+
+let ownUserName = '';
+store.settings.get('userName', '').then((name) => { ownUserName = String(name || '').trim(); }).catch(() => {});
+
+function perspectiveIgnoredCount() {
+  try {
+    return Number(localStorage.getItem(PERSPECTIVE_IGNORED_KEY) || 0);
+  } catch {
+    return 0;
+  }
+}
+
+function notePerspectiveIgnored() {
+  try {
+    localStorage.setItem(PERSPECTIVE_IGNORED_KEY, String(perspectiveIgnoredCount() + 1));
+  } catch {}
+}
+
+/** How the others in this shared calendar know me, or ''. */
+function ownNameInSharedCalendar(categoryId) {
+  const cat = state.calendarCategories.get(categoryId);
+  const spaceId = cat?.spaceId || calendarBridgeForCategory(categoryId)?.spaceId || memberShareForCategory(categoryId)?.spaceId;
+  if (!spaceId && !calendarCategoryShareInfo(categoryId).shared) return '';
+
+  if (ownUserName) return ownUserName;
+
+  const me = spaceId ? spacePerson(spaceId, peekOwnIdentity()) : null;
+  const name = String(me?.name || '').trim();
+  // An address is not a name anyone would write into a sentence.
+  return name && !name.includes('@') ? name : '';
+}
+
+/*
+  One grey line under the title, after a pause in typing, only in a
+  shared calendar and only for a title that says "mir"/"ich"/"my".
+*/
+function setupPerspectiveHint(modal, { categoryOf, othersText = false }) {
+  const hint = modal.querySelector('[data-perspective-hint]');
+  const titleInput = modal.querySelector('[data-field="title"]');
+  if (!hint || !titleInput) return null;
+
+  let timer = null;
+  let dismissed = othersText || perspectiveIgnoredCount() >= PERSPECTIVE_IGNORE_LIMIT;
+  let suggestion = null;
+
+  const hide = () => {
+    hint.hidden = true;
+    hint.replaceChildren();
+    suggestion = null;
+  };
+
+  const evaluate = () => {
+    if (dismissed) return hide();
+
+    const name = ownNameInSharedCalendar(categoryOf());
+    const next = name ? perspectiveSuggestion(titleInput.value, name) : null;
+    if (!next) return hide();
+    if (next === suggestion && !hint.hidden) return;
+
+    suggestion = next;
+    hint.innerHTML = `
+      <span class="yanta-calendar-perspective-text">${escapeHtml(i18n('calendar.perspective.hint', { suggestion: next }))}</span>
+      <button type="button" class="yanta-calendar-perspective-take" data-perspective-take>${escapeHtml(i18n('calendar.perspective.take'))}</button>
+      <button type="button" class="yanta-calendar-perspective-close" data-perspective-close aria-label="${escapeAttr(i18n('common.close'))}">${lucide('x', 12)}</button>
+    `;
+    hint.hidden = false;
+  };
+
+  titleInput.addEventListener('input', () => {
+    clearTimeout(timer);
+    // Not while typing: the line would jump under the cursor.
+    if (!hint.hidden && suggestion && !speaksInFirstPerson(titleInput.value)) hide();
+    timer = setTimeout(evaluate, PERSPECTIVE_PAUSE_MS);
+  });
+
+  modal.querySelector('[data-field="categoryId"]')?.addEventListener('change', () => {
+    if (!hint.hidden || titleInput.value) evaluate();
+  });
+
+  hint.addEventListener('click', (e) => {
+    if (e.target.closest('[data-perspective-take]') && suggestion) {
+      titleInput.value = suggestion;
+      titleInput.dispatchEvent(new Event('change', { bubbles: true }));
+      dismissed = true;
+      hide();
+      titleInput.focus();
+    } else if (e.target.closest('[data-perspective-close]')) {
+      dismissed = true;
+      notePerspectiveIgnored();
+      hide();
+    }
+  });
+
+  return {
+    saved() {
+      clearTimeout(timer);
+      if (!hint.hidden && suggestion) notePerspectiveIgnored();
+    },
+  };
+}
+
 function openEventEditor(input = {}) {
   registerCalendarEventOverlayRoute();
 
@@ -12704,6 +13083,8 @@ function openEventEditor(input = {}) {
           <input class="text-input yanta-calendar-title-input" data-field="title" value="${escapeAttr(rawTitle)}" placeholder="${escapeAttr(i18n('calendar.editor.titlePlaceholder'))}" aria-label="${escapeAttr(i18n('eventText.titleLabel'))}" />
         </div>
 
+        <p class="yanta-calendar-perspective-hint" data-perspective-hint hidden></p>
+
         <section class="yanta-calendar-when">
           <div class="yanta-calendar-section-head">
             <span>${lucide('clock', 14)} ${escapeHtml(i18n('calendar.editor.when'))}</span>
@@ -12740,10 +13121,18 @@ function openEventEditor(input = {}) {
 
         <label class="yanta-calendar-field-with-icon">
           <span class="yanta-calendar-field-label">${lucide('calendar', 13)} ${escapeHtml(i18n('calendarWidget.title'))}</span>
-          <select class="text-input" data-field="categoryId">
-            ${categoryOptionsHtml(ev.categoryId)}
-          </select>
+          <span class="yanta-calendar-category-row">
+            <select class="text-input" data-field="categoryId">
+              ${categoryOptionsHtml(ev.categoryId)}
+            </select>
+            <span class="yanta-calendar-also-add" data-also-add-wrap hidden>
+              ${lucide('plus', 15)}
+              <select data-also-add aria-label="${escapeAttr(i18n('calendar.group.add'))}" title="${escapeAttr(i18n('calendar.group.add'))}"></select>
+            </span>
+          </span>
         </label>
+
+        <div class="yanta-calendar-also-row" data-also-row hidden></div>
 
         <div class="yanta-calendar-shared-banner" data-shared-banner hidden></div>
 
@@ -12865,10 +13254,18 @@ function openEventEditor(input = {}) {
       ? i18n('calendar.editor.visibleMounted', { name: calendarName })
       : i18n('calendar.editor.visibleOwned', { name: calendarName });
 
-    const attribution =
-      editingExisting && sourceForEditor?.updatedBy
-        ? `<small>${escapeHtml(i18n('calendar.editor.lastEditedBy', { name: sourceForEditor.updatedBy }))}</small>`
-        : '';
+    // Names, not raw account IDs; and only for others — "you" is noise.
+    const author = editingExisting && sourceForEditor ? eventAuthorIfOther(sourceForEditor) : null;
+    const lastEditor = editingExisting && sourceForEditor ? eventEditorIfOther(sourceForEditor) : null;
+    const attributionLines = [
+      author ? i18n('calendar.author.addedBy', { name: author.name }) : '',
+      lastEditor && lastEditor.id !== author?.id
+        ? i18n('calendar.editor.lastEditedBy', { name: lastEditor.name })
+        : '',
+    ].filter(Boolean);
+    const attribution = attributionLines.length
+      ? `<small>${escapeHtml(attributionLines.join(' · '))}</small>`
+      : '';
 
     sharedBanner.hidden = false;
     sharedBanner.innerHTML = `
@@ -12882,6 +13279,18 @@ function openEventEditor(input = {}) {
 
   updateSharedBanner();
   categorySelect?.addEventListener('change', updateSharedBanner);
+
+  // Several calendars at once (not for one date of a series, not for
+  // an entry that lives in a note's text).
+  const groupEditor = markdownRef || isRecurringOccurrence ? null : setupCalendarGroupEditor(modal, {
+    eventId: existing ? ev.id : null,
+  });
+
+  const perspectiveHint = markdownRef ? null : setupPerspectiveHint(modal, {
+    categoryOf: () => categorySelect?.value || DEFAULT_CATEGORY_ID,
+    // Someone else's title is their sentence: no suggestions on it.
+    othersText: !!(editingExisting && sourceForEditor && eventAuthorIfOther(sourceForEditor)),
+  });
 
   modal.querySelector('[data-action="pick-icon"]')?.addEventListener('click', async (e) => {
     e.preventDefault();
@@ -13296,6 +13705,8 @@ function openEventEditor(input = {}) {
     const patch = readPatchFromModal();
     if (!validatePatch(patch)) return;
 
+    perspectiveHint?.saved();
+
     if (isRecurringOccurrence && !markdownRef) {
       await applyCalendarEventAppearanceSideEffects(patch);
 
@@ -13361,7 +13772,11 @@ function openEventEditor(input = {}) {
 
     await applyCalendarEventAppearanceSideEffects(patch);
 
+    const groupPlan = groupEditor?.plan(patch.categoryId) || null;
+    for (const id of groupPlan?.remove || []) deleteCalendarEvent(id);
+
     const saved = putCalendarEvent(patch);
+    if (saved && groupPlan) saveCalendarGroup(saved, groupPlan);
 
     closeEventModal();
 
@@ -13379,6 +13794,38 @@ function openEventEditor(input = {}) {
         toast(i18n('calendar.toast.seriesDeleted'), 'success');
       }
 
+      return;
+    }
+
+    const copies = groupEditor?.otherCopies() || [];
+
+    if (copies.length) {
+      const here = state.calendarCategories.get(ev.categoryId);
+      const groupChoice = await calendarChoiceDialog({
+        title: i18n('calendar.editor.deleteEvent'),
+        message: i18n('calendar.group.deleteMessage', {
+          title: ev.title || i18n('calendarWidget.untitledEvent'),
+          count: copies.length + 1,
+        }),
+        choices: [
+          { id: 'here', label: i18n('calendar.group.deleteHere', { name: here ? calendarCategoryLabel(here) : '' }), primary: true, danger: true },
+          { id: 'all', label: i18n('calendar.group.deleteAll'), danger: true },
+          { id: 'cancel', label: i18n('common.cancel') },
+        ],
+      });
+
+      if (groupChoice === 'cancel' || !groupChoice) return;
+
+      if (groupChoice === 'all') {
+        for (const id of copies) {
+          const copy = state.calendarEvents.get(id);
+          if (copy && categoryWritableHere(copy.categoryId)) deleteCalendarEvent(id);
+        }
+      }
+
+      deleteCalendarEvent(ev.id);
+      closeEventModal();
+      toast(i18n('calendar.toast.deleted'), 'success');
       return;
     }
 
@@ -15026,6 +15473,13 @@ export function setupCalendar() {
   window.addEventListener('yanta-calendar-updated', () => {
     scheduleCalendarRender();
   });
+
+  // Names and rosters arrive after the events: the author chips follow.
+  for (const name of ['yanta-space-people-changed', 'yanta-own-identity-changed']) {
+    window.addEventListener(name, () => {
+      if (calendarSurfaceVisible()) scheduleCalendarRender();
+    });
+  }
 
   window.addEventListener('yanta-vault-hydrated', (e) => {
     hydrateCalendarStateFromVault({

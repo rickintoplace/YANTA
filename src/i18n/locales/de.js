@@ -2889,6 +2889,27 @@ export default {
       untilBeforeStart: 'Das Ende der Wiederholung darf nicht vor dem Startdatum liegen.',
     },
     defaultName: 'Allgemein',
+    author: {
+      chip: 'Eingetragen von {name} · „{calendar}“',
+      addedBy: 'Eingetragen von {name}',
+    },
+    perspective: {
+      hint: 'Für die anderen klarer: „{suggestion}“',
+      take: 'Übernehmen',
+    },
+    group: {
+      add: 'Auch in weiterem Kalender eintragen',
+      addPlaceholder: 'Auch in …',
+      alsoIn: 'Auch in: {names}',
+      sharedChip: 'Geteilter Kalender',
+      remove: '„{name}“ entfernen',
+      diverged: '{name} hat das in „{calendar}“ geändert.',
+      divergedChip: '{name} hat das in „{calendar}“ geändert',
+      someone: 'Jemand',
+      deleteMessage: '„{title}“ steht in {count} Kalendern.',
+      deleteHere: 'Nur aus „{name}“ entfernen',
+      deleteAll: 'Überall löschen',
+    },
     share: {
       moveTitle: 'In geteilten Kalender verschieben?',
       moveMessage: '„{title}“ wird für alle sichtbar, die Zugriff auf „{name}“ haben.',

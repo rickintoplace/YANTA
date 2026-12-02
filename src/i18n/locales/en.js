@@ -2913,6 +2913,27 @@ export default {
       untilBeforeStart: 'Repeat end date must be on or after the start date.',
     },
     defaultName: 'General',
+    author: {
+      chip: 'Added by {name} · “{calendar}”',
+      addedBy: 'Added by {name}',
+    },
+    perspective: {
+      hint: 'Clearer for the others: “{suggestion}”',
+      take: 'Use it',
+    },
+    group: {
+      add: 'Also add to another calendar',
+      addPlaceholder: 'Also in …',
+      alsoIn: 'Also in: {names}',
+      sharedChip: 'Shared calendar',
+      remove: 'Remove “{name}”',
+      diverged: '{name} changed this in “{calendar}”.',
+      divergedChip: '{name} changed this in “{calendar}”',
+      someone: 'Someone',
+      deleteMessage: '“{title}” is in {count} calendars.',
+      deleteHere: 'Only remove from “{name}”',
+      deleteAll: 'Delete everywhere',
+    },
     share: {
       moveTitle: 'Move into shared calendar?',
       moveMessage: '“{title}” will become visible to everyone with access to “{name}”.',

@@ -51,6 +51,11 @@ function remember(matrixUserId) {
   cached = id;
   store.settings.set(CACHE_KEY, id).catch(() => {});
 
+  // "Added by someone else" can only be told once this is known.
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('yanta-own-identity-changed'));
+  }
+
   return cached;
 }
 
@@ -66,7 +71,10 @@ export async function hydrateOwnIdentity() {
     if (live) return remember(live);
 
     const saved = await store.settings.get(CACHE_KEY, '').catch(() => '');
-    if (saved && !cached) cached = String(saved);
+    if (saved && !cached) {
+      cached = String(saved);
+      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('yanta-own-identity-changed'));
+    }
 
     return cached;
   })();

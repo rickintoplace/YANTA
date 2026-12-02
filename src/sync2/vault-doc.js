@@ -29,6 +29,7 @@ const VAULT_MAP_NAMES = [
   'calendarCategories',
   'rssFeeds',
   'spaces',
+  'eventGroups',
   'settings',
   'devices',
   'tombstones',
@@ -313,6 +314,15 @@ export function vaultSpacesMap() {
   return vaultMap('spaces');
 }
 
+/*
+  Events entered into several calendars at once, keyed by group id (see
+  calendar-groups.js). Private by design: a share never learns which
+  other calendars hold the same entry.
+*/
+export function vaultEventGroupsMap() {
+  return vaultMap('eventGroups');
+}
+
 export function vaultSettingsMap() {
   return vaultMap('settings');
 }
@@ -414,6 +424,7 @@ export function vaultJsonSnapshot() {
   const events = Object.fromEntries(vaultEventsMap());
   const calendarCategories = Object.fromEntries(vaultCalendarCategoriesMap());
   const rssFeeds = Object.fromEntries(vaultRssFeedsMap());
+  const eventGroups = Object.fromEntries(vaultEventGroupsMap());
   const settings = Object.fromEntries(vaultSettingsMap());
   const devices = Object.fromEntries(vaultDevicesMap());
   const tombstones = Object.fromEntries(vaultTombstonesMap());
@@ -442,6 +453,7 @@ export function vaultJsonSnapshot() {
     calendarCategories,
     rssFeeds,
     spaces,
+    eventGroups,
     settings,
     devices,
     tombstones,
@@ -483,6 +495,7 @@ export function encodeCompactVaultState({
   copyVaultMapToCompactDoc(compact, 'calendarCategories', vaultCalendarCategoriesMap);
   copyVaultMapToCompactDoc(compact, 'rssFeeds', vaultRssFeedsMap);
   copyVaultMapToCompactDoc(compact, 'spaces', vaultSpacesMap);
+  copyVaultMapToCompactDoc(compact, 'eventGroups', vaultEventGroupsMap);
   copyVaultMapToCompactDoc(compact, 'tombstones', vaultTombstonesMap);
 
   if (includeDevices) {

@@ -450,6 +450,22 @@ export default {
   },
 
   recipes: {
+    scale: {
+      label: 'Menge anpassen',
+      less: 'Weniger',
+      more: 'Mehr',
+      count: 'Anzahl',
+      factor: 'Faktor',
+      servings: 'Portionen',
+      pieces: 'Stück',
+      reset: 'Original ({count})',
+      resetFactor: 'Original',
+      resetHint: 'Mengen wieder so zeigen, wie sie im Rezept stehen',
+      apply: 'Übernehmen',
+      applyHint: 'Die angezeigten Mengen ins Rezept schreiben',
+      applied: 'Mengen ins Rezept übernommen',
+      original: 'Im Rezept: {value}',
+    },
     sheetTitle: 'Rezept speichern',
     folderName: 'Rezepte',
     untitled: 'Rezept',

@@ -30,6 +30,7 @@ import { tableEditing } from './editor/table-cm.js';
 import { livePreview, refreshLiveTitle } from './editor/live-preview.js';
 import { keyboardBarHeight, keyboardHeight } from './editor/keyboard-bar.js';
 import { recipeNutritionField } from './recipes/nutrition/nutrition-cm.js';
+import { recipeScaleExtension } from './recipes/recipe-scale-cm.js';
 
 let view = null;
 let currentNoteId = null;
@@ -2183,6 +2184,7 @@ function applyCodeMirrorChangesToYText(update, ytext) {
 
 // One instance for the module: the field reads the note id at build time.
 const recipeNutrition = recipeNutritionField(() => currentNoteId);
+const recipeScaling = recipeScaleExtension(() => currentNoteId);
 
 export function mountEditor(host, { noteId, awarenessUser }) {
   cleanupYBinding();
@@ -2225,6 +2227,7 @@ export function mountEditor(host, { noteId, awarenessUser }) {
     videoPreviewField,
     drawPreviewField,
     recipeNutrition,
+    recipeScaling,
     drawLineGuard,
     drawSelectionMarker,
     wikilinkClickHandler(),

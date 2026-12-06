@@ -44,22 +44,70 @@ export function servingsFromYield(text = '') {
 
 const plain = (s) => String(s || '').replace(/[*_`]/g, '').trim();
 
-/** "4 Portionen", "Für 12 Muffins", "Serves: 4" → { count, unit } or null. */
+/** The words after the number: "12 Lebkuchen (à 60 g)" → "Lebkuchen". */
+function yieldLabel(s, numberToken) {
+  const at = s.indexOf(numberToken);
+  if (at < 0) return '';
+  const rest = s.slice(at + numberToken.length).split(/[,(·|;:]/)[0].trim();
+  return rest.split(/\s+/).slice(0, 3).join(' ').replace(/[.!]+$/, '');
+}
+
+/**
+ * "4 Portionen", "Für 12 Muffins", "Serves: 4" → { count, unit, label,
+ * token } or null; `token` is the number as written, `label` what is
+ * counted ("Lebkuchen"; '' when the text does not say).
+ */
 export function yieldFromText(text = '') {
   const s = plain(text);
   const labelled = s.match(SERVINGS_LABEL);
-  if (labelled) return servingsFromYield(labelled[1]);
+  if (labelled) {
+    const y = servingsFromYield(labelled[1]);
+    return y && { ...y, token: labelled[1], label: '' };
+  }
   if (!/\d/.test(s) || !YIELD_WORD.test(s)) return null;
-  return servingsFromYield(s);
+  const y = servingsFromYield(s);
+  if (!y) return null;
+  const token = s.match(/(\d+(?:[.,]\d+)?)/)[1];
+  return { ...y, token, label: yieldLabel(s, token) };
 }
+
+// What a count in the facts line is not: a time, a weight, an energy.
+const NOT_A_YIELD = /^\s*\d+(?:[.,]\d+)?\s*(?:min|std|h\b|stunden?|hours?|minutes?|sek|g\b|kg|ml|l\b|kcal|kj|°|grad|%|cm|mm)/iu;
 
 function factsYield(line) {
   const body = line.replace(/^\s*>\s?/, '');
-  for (const seg of body.split(/\s+·\s+|\s*\|\s*|,\s+/)) {
+  const segments = body.split(/\s+·\s+|\s*\|\s*|,\s+/);
+  for (const seg of segments) {
     const y = yieldFromText(seg);
     if (y) return y;
   }
+  // The importer puts the yield first: "12 Lebkuchen · Vorbereitung: …"
+  // counts whatever it names.
+  const first = plain(segments[0] || '');
+  const m = first.match(/^(\d+(?:[.,]\d+)?)\s+(\p{L}[\p{L}\s-]{0,40})$/u);
+  if (m && !NOT_A_YIELD.test(first) && !/:/.test(first)) {
+    const count = Number(m[1].replace(',', '.'));
+    if (count > 0 && count <= 500) {
+      const unit = /portion|person|pers\.|serving|serves|raci|人分/i.test(m[2]) ? 'portion' : 'piece';
+      return { count, unit, token: m[1], label: m[2].trim().split(/\s+/).slice(0, 3).join(' ') };
+    }
+  }
   return null;
+}
+
+/** Where in `lineText` the yield's number stands: { line, from, to }. */
+function yieldSource(y, line, lineText) {
+  if (!y?.token) return y;
+  const label = y.label ? y.label.split(/\s+/)[0] : '';
+  let at = -1;
+  for (let i = lineText.indexOf(y.token); i >= 0; i = lineText.indexOf(y.token, i + 1)) {
+    if (/\d$/.test(lineText.slice(0, i)) || /^\d/.test(lineText.slice(i + y.token.length))) continue;
+    if (!label || lineText.slice(i, i + y.token.length + 40).includes(label)) {
+      at = i;
+      break;
+    }
+  }
+  return at < 0 ? y : { ...y, source: { line, from: at, to: at + y.token.length } };
 }
 
 /** "Für den Teig:" — a short line ending in a colon names a group. */
@@ -70,8 +118,10 @@ function isGroupTitle(text) {
 
 /**
  * @returns null, or {
- *   ingredients: [{ text, line }],     line = 0-based line index
- *   yield: { count, unit } | null,
+ *   ingredients: [{ text, raw, offset, line }],  line = 0-based line index,
+ *                                       raw = as written, from `offset` in it
+ *   yield: { count, unit, label, token, source? } | null,
+ *          source = { line, from, to } of the number
  *   anchor: { line, place: 'after' | 'before' },  where the summary goes
  *   start, end                          0-based lines of the section
  * }
@@ -104,7 +154,7 @@ export function findRecipeSections(markdown = '') {
   }
   if (start < 0) return null;
 
-  let yieldInfo = yieldFromText(headingRest);
+  let yieldInfo = yieldSource(yieldFromText(headingRest), start, lines[start]);
   let factsLine = -1;
 
   // Facts above the list: the importer's "> 4 Portionen · …", or "Portionen: 4".
@@ -114,10 +164,10 @@ export function findRecipeSections(markdown = '') {
     if (/^\s*>/.test(text)) {
       const y = factsYield(text);
       if (factsLine < 0) factsLine = i;
-      if (y && !yieldInfo) yieldInfo = y;
+      if (y && !yieldInfo) yieldInfo = yieldSource(y, i, text);
     } else if (!yieldInfo) {
       const y = text.trim() && !LIST_ITEM.test(text) ? yieldFromText(text.length <= 60 ? text : '') : null;
-      if (y) yieldInfo = y;
+      if (y) yieldInfo = yieldSource(y, i, text);
     }
   }
 
@@ -130,7 +180,7 @@ export function findRecipeSections(markdown = '') {
     if (h) {
       if (level && h[1].length > level && !STEPS.test(plain(h[2]))) {
         // "### Teig" — a group inside the list; it may name the yield.
-        if (!yieldInfo) yieldInfo = yieldFromText(h[2]);
+        if (!yieldInfo) yieldInfo = yieldSource(yieldFromText(h[2]), i, text);
         end = i;
         continue;
       }
@@ -148,7 +198,7 @@ export function findRecipeSections(markdown = '') {
         continue;
       }
       if (isGroupTitle(text)) {
-        if (!yieldInfo) yieldInfo = yieldFromText(text);
+        if (!yieldInfo) yieldInfo = yieldSource(yieldFromText(text), i, text);
         end = i;
         continue;
       }
@@ -159,7 +209,8 @@ export function findRecipeSections(markdown = '') {
       break;
     }
     const raw = (item ? item[1] : text).trim();
-    if (raw) ingredients.push({ text: plain(raw), line: i, listed: !!item });
+    // Where the text starts in the line (after "- "), for in-place edits.
+    if (raw) ingredients.push({ text: plain(raw), raw, offset: text.indexOf(raw), line: i, listed: !!item });
     blankAfterItems = false;
     end = i;
   }
@@ -176,7 +227,7 @@ export function findRecipeSections(markdown = '') {
   }
 
   return {
-    ingredients: ingredients.map(({ text, line }) => ({ text, line })),
+    ingredients: ingredients.map(({ text, raw, offset, line }) => ({ text, raw, offset, line })),
     yield: yieldInfo,
     anchor,
     start,

@@ -450,6 +450,22 @@ export default {
   },
 
   recipes: {
+    scale: {
+      label: 'Ajuster la quantité',
+      less: 'Moins',
+      more: 'Plus',
+      count: 'Nombre',
+      factor: 'Facteur',
+      servings: 'portions',
+      pieces: 'pièces',
+      reset: 'Original ({count})',
+      resetFactor: 'Original',
+      resetHint: 'Afficher les quantités comme dans la recette',
+      apply: 'Garder',
+      applyHint: 'Écrire les quantités affichées dans la recette',
+      applied: 'Quantités enregistrées dans la recette',
+      original: 'Dans la recette : {value}',
+    },
     sheetTitle: 'Enregistrer la recette',
     folderName: 'Recettes',
     untitled: 'Recette',

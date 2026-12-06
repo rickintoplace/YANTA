@@ -444,6 +444,22 @@ export default {
   },
 
   recipes: {
+    scale: {
+      label: '分量を調整',
+      less: '減らす',
+      more: '増やす',
+      count: '数',
+      factor: '倍率',
+      servings: '人分',
+      pieces: '個',
+      reset: '元に戻す（{count}）',
+      resetFactor: '元に戻す',
+      resetHint: 'レシピどおりの分量を表示',
+      apply: '保存',
+      applyHint: '表示中の分量をレシピに書き込む',
+      applied: '分量をレシピに書き込みました',
+      original: 'レシピでは: {value}',
+    },
     sheetTitle: 'レシピを保存',
     folderName: 'レシピ',
     untitled: 'レシピ',

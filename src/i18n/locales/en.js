@@ -457,6 +457,22 @@ export default {
   },
 
   recipes: {
+    scale: {
+      label: 'Adjust amount',
+      less: 'Less',
+      more: 'More',
+      count: 'Number',
+      factor: 'Factor',
+      servings: 'servings',
+      pieces: 'pieces',
+      reset: 'Original ({count})',
+      resetFactor: 'Original',
+      resetHint: 'Show the amounts as the recipe has them',
+      apply: 'Keep',
+      applyHint: 'Write the shown amounts into the recipe',
+      applied: 'Amounts written into the recipe',
+      original: 'In the recipe: {value}',
+    },
     sheetTitle: 'Save recipe',
     folderName: 'Recipes',
     untitled: 'Recipe',

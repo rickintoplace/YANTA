@@ -116,12 +116,47 @@ function isGroupTitle(text) {
   return s.length <= 48 && /:\s*$/.test(s) && !/\d+\s*(?:g|ml|el|tl|kg)\b/i.test(s);
 }
 
+const STEPS_HEADING = /^(?:zubereitung|anleitung|so geht'?s|steps|instructions|method|directions|preparation|preparaci[óo]n|pr[ée]paration|procedimento|作り方|手順)(?![\p{L}\p{N}])/iu;
+// What follows the steps in imported notes: the source, notes, nutrients.
+const AFTER_STEPS = /^(?:---|\*\*\*|quelle|source|fuente|notiz|notes?|tipps?|tips?|nährwerte|nutrition)/iu;
+
+/** The preparation text after the list: [{ raw, offset, line }]. */
+function findSteps(lines, from) {
+  let start = -1;
+  let level = 0;
+  for (let i = from; i < lines.length; i++) {
+    const text = lines[i];
+    const h = text.match(HEADING);
+    const label = plain(h ? h[2] : text).replace(/:$/, '');
+    if (STEPS_HEADING.test(label) && (h || label.length <= 30)) {
+      start = i;
+      level = h ? h[1].length : 0;
+      break;
+    }
+  }
+  if (start < 0) return [];
+
+  const out = [];
+  for (let i = start + 1; i < lines.length; i++) {
+    const text = lines[i];
+    const h = text.match(HEADING);
+    if (h && (!level || h[1].length <= level)) break;
+    if (AFTER_STEPS.test(plain(text).trim())) break;
+    if (!text.trim() || h) continue;
+    const item = text.match(LIST_ITEM);
+    const raw = (item ? item[1] : text).trim();
+    if (raw) out.push({ raw, offset: text.indexOf(raw), line: i });
+  }
+  return out;
+}
+
 /**
  * @returns null, or {
  *   ingredients: [{ text, raw, offset, line }],  line = 0-based line index,
  *                                       raw = as written, from `offset` in it
  *   yield: { count, unit, label, token, source? } | null,
  *          source = { line, from, to } of the number
+ *   steps: [{ raw, offset, line }],     the preparation text after it
  *   anchor: { line, place: 'after' | 'before' },  where the summary goes
  *   start, end                          0-based lines of the section
  * }
@@ -217,6 +252,8 @@ export function findRecipeSections(markdown = '') {
 
   if (ingredients.length < 2) return null;
 
+  const steps = findSteps(lines, end + 1);
+
   const anchor = factsLine >= 0 && factsLine < start
     ? { line: factsLine, place: 'after' }
     : { line: start, place: 'before' };
@@ -229,6 +266,7 @@ export function findRecipeSections(markdown = '') {
   return {
     ingredients: ingredients.map(({ text, raw, offset, line }) => ({ text, raw, offset, line })),
     yield: yieldInfo,
+    steps,
     anchor,
     start,
     end,

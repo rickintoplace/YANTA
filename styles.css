@@ -5774,6 +5774,7 @@ input.yanta-task-checkbox {
 }
 .yrs-link:hover { color: var(--text); text-decoration: underline; }
 .yrs-link[data-act="apply"] { color: var(--accent); font-weight: 600; }
+.yrs-note { flex-basis: 100%; padding: 0 6px 2px 4px; color: var(--text-dim); font-size: var(--text-xs, 12px); }
 .yrs-preview { padding: 4px 0 8px; }
 .yrs-amount { color: var(--accent); font-weight: 700; font-variant-numeric: tabular-nums; }
 

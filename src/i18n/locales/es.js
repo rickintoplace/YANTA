@@ -465,6 +465,7 @@ export default {
       applyHint: 'Escribir las cantidades mostradas en la receta',
       applied: 'Cantidades guardadas en la receta',
       original: 'En la receta: {value}',
+      bakeHint: 'Más o menos masa: ajusta el molde y el tiempo de horno si hace falta.',
     },
     sheetTitle: 'Guardar receta',
     folderName: 'Recetas',

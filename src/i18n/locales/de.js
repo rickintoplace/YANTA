@@ -465,6 +465,7 @@ export default {
       applyHint: 'Die angezeigten Mengen ins Rezept schreiben',
       applied: 'Mengen ins Rezept übernommen',
       original: 'Im Rezept: {value}',
+      bakeHint: 'Mehr oder weniger Teig: Form und Backzeit ggf. anpassen.',
     },
     sheetTitle: 'Rezept speichern',
     folderName: 'Rezepte',

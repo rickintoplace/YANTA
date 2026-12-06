@@ -27,6 +27,7 @@
 // ============================================================
 
 import { UNIT_ALIASES } from './nutrition/units.js';
+import { inflectAdjective, inflectEnglish, inflectGerman } from './recipe-plurals.js';
 
 const FRACTION_CHARS = { '½': 1 / 2, '¼': 1 / 4, '¾': 3 / 4, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': 1 / 8 };
 const NICE_FRACTIONS = [[0, ''], [1 / 4, '¼'], [1 / 3, '⅓'], [1 / 2, '½'], [2 / 3, '⅔'], [3 / 4, '¾'], [1, '']];
@@ -60,12 +61,15 @@ export function parseAmount(token) {
   return Number(s.replace(',', '.'));
 }
 
-/** The unit right after position `at`, canonical ('g', 'el', 'dose' …), or null. */
+/** The unit right after position `at`: { unit, from, to, word } or null. */
 function unitAfter(text, at) {
-  const m = text.slice(at).match(/^\s?([\p{L}.]+)/u);
+  const m = text.slice(at).match(/^(\s?)([\p{L}.]+)/u);
   if (!m) return null;
-  const word = m[1].toLowerCase();
-  return UNIT_ALIASES[word] || UNIT_ALIASES[word.replace(/\.+$/, '')] || null;
+  const word = m[2].toLowerCase();
+  const unit = UNIT_ALIASES[word] || UNIT_ALIASES[word.replace(/\.+$/, '')] || null;
+  if (!unit) return null;
+  const from = at + m[1].length;
+  return { unit, from, to: from + m[2].length, word: m[2] };
 }
 
 function unitKind(unit) {
@@ -108,6 +112,9 @@ export function formatAmount(value, kind, style) {
 
   // Spoons, cups, pieces, ounces: quarters and thirds.
   if (value >= 10) return String(Math.round(value));
+  // Below a quarter (a pinch of a pinch): an eighth, in any style.
+  if (value < 0.1875) return '⅛';
+  if (value < 0.25) return '¼';
   const whole = Math.floor(value);
   let best = NICE_FRACTIONS[0];
   for (const f of NICE_FRACTIONS) {
@@ -123,16 +130,58 @@ export function formatAmount(value, kind, style) {
   return `${w || ''}${best[1]}`;
 }
 
+// g ↔ kg, ml ↔ l once an amount crosses 1000 (or drops below 1 kg / 1 l).
+const METRIC_UP = { g: 'kg', ml: 'l' };
+const METRIC_DOWN = { kg: 'g', l: 'ml' };
+
+// Only when scaling crosses the line: a recipe's own "0,125 l" stays litres.
+function metricTarget(unit, maxValue, maxBefore) {
+  if (METRIC_UP[unit] && maxValue >= 1000 && maxBefore < 1000) return { unit: METRIC_UP[unit], scale: 1 / 1000, kind: 'big' };
+  if (METRIC_DOWN[unit] && maxValue < 1 && maxBefore >= 1) return { unit: METRIC_DOWN[unit], scale: 1000, kind: 'small' };
+  return null;
+}
+
+function unitText(target, original) {
+  return target === 'l' && /^L/.test(original) ? 'L' : target;
+}
+
+// In the preparation text a number is only an amount when an ingredient
+// is named right after it — and not when it is per piece ("je 1 Klecks
+// (ca. 1/2 TL)", "jeder etwa 60 g").
+const PER_PIECE_CLAUSE = /(?<![\p{L}])(?:je|jeweils|jeder|jede|jedes|pro|each|per)(?![\p{L}])[^.;!?]{0,30}$/iu;
+
+function namesIngredient(text, at, words) {
+  const next = text.slice(at).match(/^[\s\p{L}\-–]{0,40}/u)[0].toLowerCase().split(/[^\p{L}]+/u).filter((w) => w.length >= 3).slice(0, 3);
+  return next.some((w) => [...words].some((x) => x.includes(w) || (w.length >= 4 && w.includes(x))));
+}
+
+/** Content words of the ingredient list, for `steps`. */
+export function ingredientWords(lines) {
+  const words = new Set();
+  for (const l of lines) {
+    for (const w of String(l).toLowerCase().split(/[^\p{L}]+/u)) {
+      if (w.length >= 4 && !UNIT_ALIASES[w]) words.add(w);
+    }
+  }
+  return words;
+}
+
+/** The number as shown, as a value ("1½" → 1.5, "0,75" → 0.75). */
+const shownValue = (s) => parseAmount(s);
+
 /**
- * The amounts in one ingredient line, scaled.
- * @returns [{ from, to, text }] — replace text.slice(from, to) with `text`
+ * The amounts in one line, scaled.
+ * @param opts.decimal  ',' or '.' for numbers written without one
+ * @param opts.steps    { words } — a line of the preparation text: only
+ *                      amounts with a unit that name an ingredient
+ * @returns [{ from, to, text, original }] — replace text.slice(from, to)
  */
-export function scaleLineSpans(line, factor, { decimal = ',' } = {}) {
+export function scaleLineSpans(line, factor, { decimal = ',', steps = null } = {}) {
   const text = String(line || '');
   if (!(factor > 0) || factor === 1) return [];
 
   const spans = [];
-  let prev = null; // last number looked at: { end, scaled, kind }
+  let prev = null; // last number looked at: { end, scaled, kind, target }
   let leadingUnit = null; // unit of the line's first amount
   let sawAmount = false;
 
@@ -148,13 +197,15 @@ export function scaleLineSpans(line, factor, { decimal = ',' } = {}) {
     if (/^\d/.test(after)) { prev = null; continue; }
 
     // "1.000 g" in a recipe that writes "0,5": a thousands separator.
-    const thousands = decimal === ',' && /^\d{1,3}\.\d{3}$/.test(token);
+    const thousands = decimal === ',' && /^[1-9]\d{0,2}\.\d{3}$/.test(token);
     const value = thousands ? Number(token.replace('.', '')) : parseAmount(token);
     if (!Number.isFinite(value)) { prev = null; continue; }
 
     // "60-80 ml": the unit after the range is the first number's too.
-    const range = after.match(/^\s*(?:-|–|—|bis|to)\s*(?:\d+\/\d+|\d+(?:[.,]\d+)?)/u);
-    const unit = unitAfter(text, to) || (range ? unitAfter(text, to + range[0].length) : null);
+    const range = after.match(/^\s*(?:-|–|—|bis|to)\s*(\d+\/\d+|\d+(?:[.,]\d+)?)/u);
+    const ownUnit = unitAfter(text, to);
+    const rangeUnit = !ownUnit && range ? unitAfter(text, to + range[0].length) : null;
+    const unit = (ownUnit || rangeUnit)?.unit || null;
     const bracketAt = openBracketBefore(text, from);
     const inBracket = bracketAt >= 0;
     const bracketHead = inBracket ? text.slice(bracketAt + 1, from) : '';
@@ -171,6 +222,10 @@ export function scaleLineSpans(line, factor, { decimal = ',' } = {}) {
       if (!unit) kind = prev.kind;
     } else if (NEVER_BEFORE.test(before) || DRAINED.test(before)) {
       scale = false;
+    } else if (steps) {
+      // Preparation text: a unit, an ingredient after it, not per piece.
+      scale = !!unit && !PER_PIECE_CLAUSE.test(before) &&
+        namesIngredient(text, (ownUnit || rangeUnit).to, steps.words || new Set());
     } else if (inBracket && PER_PIECE_BRACKET.test(bracketHead)) {
       scale = false;
     } else if (inBracket && /^\s*$/.test(text.slice(0, bracketAt).replace(/^\s*(?:[-–•*]\s*)?\d+(?:[.,]\d+)?\s*$/, ''))) {
@@ -190,17 +245,98 @@ export function scaleLineSpans(line, factor, { decimal = ',' } = {}) {
     if (scale && !sawAmount) leadingUnit = unit;
     if (scale) sawAmount = true;
 
+    let target = null;
     if (scale) {
+      const scaledValue = value * factor;
+      // A range takes one unit for both ends, chosen by the larger.
+      if (rangeEnd) target = prev.target;
+      else if (unit) {
+        const endBefore = range ? parseAmount(range[1]) : 0;
+        target = metricTarget(unit, Math.max(scaledValue, endBefore * factor), Math.max(value, endBefore));
+      }
+
       const fraction = /[/½¼¾⅓⅔⅛]/.test(token);
       const outDecimal = thousands ? decimal : /,/.test(token) ? ',' : /\./.test(token) ? '.' : decimal;
-      const scaled = formatAmount(value * factor, kind, { fraction: fraction || (!/[.,]/.test(token) && kind !== 'small'), decimal: outDecimal });
-      if (scaled !== token) spans.push({ from, to, text: scaled, original: token });
+      const shownKind = target ? target.kind : kind;
+      const number = formatAmount(scaledValue * (target ? target.scale : 1), shownKind, {
+        fraction: fraction || (!/[.,]/.test(token) && shownKind !== 'small' && shownKind !== 'big'),
+        decimal: target?.kind === 'big' ? decimal : outDecimal,
+      });
+
+      if (target && ownUnit) {
+        // "1200g" → "1,2kg": number and unit together, the gap kept.
+        const gap = text.slice(to, ownUnit.from);
+        spans.push({ from, to: ownUnit.to, text: number + gap + unitText(target.unit, ownUnit.word), original: text.slice(from, ownUnit.to) });
+      } else if (number !== token) {
+        spans.push({ from, to, text: number, original: token });
+      }
+
+      if (!steps && !rangeEnd && !target) inflectAfter(text, { value, shown: shownValue(number), ownUnit, to, range, spans });
     }
 
-    prev = { end: to, scaled: scale, kind };
+    prev = { end: to, scaled: scale, kind, target };
   }
 
-  return spans;
+  return spans.sort((a, b) => a.from - b.from);
+}
+
+/*
+  "1 Ei" ×2 → "2 Eier", "2 Dosen Tomaten" ×½ → "1 Dose Tomaten": when an
+  amount crosses one, the counted word follows — the unit word when there
+  is one ("Dose"), else the noun after the number, with an adjective in
+  front of it ("1 kleiner Apfel" → "2 kleine Äpfel").
+*/
+// "Zwiebel(n)", "Ei(er)", "Scheibe/n": written for either number already.
+const BOTH_NUMBERS = /^(?:\((?:n|en|e|s|er|nen)\)|\/(?:n|en|e|s|er)(?![\p{L}]))/u;
+
+function inflectAfter(text, { value, shown, ownUnit, to, range, spans }) {
+  if (!Number.isFinite(shown) || (value <= 1) === (shown <= 1)) return;
+  const wantPlural = shown > 1;
+  const settled = (w) => BOTH_NUMBERS.test(text.slice(w.to));
+
+  if (ownUnit) {
+    if (settled(ownUnit)) return;
+    const word = ownUnit.word;
+    const inflected = /^\p{Lu}/u.test(word) ? inflectGerman(word, wantPlural) : inflectEnglish(word, wantPlural);
+    if (inflected && inflected.word !== word) spans.push({ from: ownUnit.from, to: ownUnit.to, text: inflected.word, original: word });
+    return;
+  }
+
+  // The words after the number (or the range), up to a bracket or comma.
+  let at = range ? to + range[0].length : to;
+  const words = [];
+  const re = /^(\s+)([\p{L}][\p{L}-]*)/u;
+  for (let i = 0; i < 4; i++) {
+    const w = text.slice(at).match(re);
+    if (!w) break;
+    const from = at + w[1].length;
+    words.push({ word: w[2], from, to: from + w[2].length });
+    at = from + w[2].length;
+  }
+
+  // German: adjectives are lower case, the noun is capitalised.
+  const nounAt = words.findIndex((w) => /^\p{Lu}/u.test(w.word));
+  if (nounAt >= 0) {
+    const noun = words[nounAt];
+    if (settled(noun)) return;
+    const inflected = inflectGerman(noun.word, wantPlural);
+    if (!inflected) return;
+    for (const adj of words.slice(0, nounAt)) {
+      const next = inflectAdjective(adj.word, inflected.gender, wantPlural);
+      if (next && next !== adj.word) spans.push({ from: adj.from, to: adj.to, text: next, original: adj.word });
+    }
+    if (inflected.word !== noun.word) spans.push({ from: noun.from, to: noun.to, text: inflected.word, original: noun.word });
+    return;
+  }
+
+  for (const w of words.slice(0, 3)) {
+    if (settled(w)) return;
+    const inflected = inflectEnglish(w.word, wantPlural);
+    if (inflected) {
+      if (inflected.word !== w.word) spans.push({ from: w.from, to: w.to, text: inflected.word, original: w.word });
+      return;
+    }
+  }
 }
 
 /** The line with its spans applied. */

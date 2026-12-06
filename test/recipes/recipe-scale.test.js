@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applySpans, scaleLineSpans, yieldLabelFor } from '../../src/recipes/recipe-scale.js';
+import { applySpans, ingredientWords, scaleLineSpans, yieldLabelFor } from '../../src/recipes/recipe-scale.js';
 
 const scaled = (line, factor, opts) => applySpans(line, scaleLineSpans(line, factor, opts));
 
@@ -35,7 +35,7 @@ describe('scaling an ingredient line', () => {
     expect(scaled('100g Schokolade (100%ige/ Dattelschokolade)', 2)).toBe('200g Schokolade (100%ige/ Dattelschokolade)');
     expect(scaled('2 Dosen (à 400 g) Tomaten', 1.5)).toBe('3 Dosen (à 400 g) Tomaten');
     expect(scaled('1 (400 g) Dose Kichererbsen', 2)).toBe('2 (400 g) Dose Kichererbsen');
-    expect(scaled('1 Dose Kokosmilch (400 ml)', 2)).toBe('2 Dose Kokosmilch (400 ml)');
+    expect(scaled('1 Dose Kokosmilch (400 ml)', 2)).toBe('2 Dosen Kokosmilch (400 ml)');
     expect(scaled('2 x 400g passierte Tomaten', 2)).toBe('4 x 400g passierte Tomaten');
     expect(scaled('Prise Salz', 3)).toBe('Prise Salz');
     expect(scaled('Vitamin B12 Tropfen', 2)).toBe('Vitamin B12 Tropfen');
@@ -43,7 +43,7 @@ describe('scaling an ingredient line', () => {
 
   it('counts things', () => {
     expect(scaled('2 Eier', 1.5)).toBe('3 Eier');
-    expect(scaled('Saft von 1 Zitrone', 2)).toBe('Saft von 2 Zitrone');
+    expect(scaled('Saft von 1 Zitrone', 2)).toBe('Saft von 2 Zitronen');
     expect(scaled('800g / 28 oz Tomaten', 0.5)).toBe('400g / 14 oz Tomaten');
     expect(scaled('大さじ2 醤油', 1.5)).toBe('大さじ3 醤油');
   });
@@ -68,5 +68,82 @@ describe('the yield the stepper starts from', async () => {
   });
   it('does not take a time for a yield', () => {
     expect(findRecipeSections('> 20 Min.\n\n## Zutaten\n\n- 75g Mehl\n- 40g Zucker\n').yield).toBe(null);
+  });
+});
+
+describe('a handier unit for big and small amounts', () => {
+  it('goes to kg and l from 1000 up, and back below 1', () => {
+    expect(scaled('300g Wasser', 12)).toBe('3,6kg Wasser');
+    expect(scaled('750 ml Brühe', 2)).toBe('1,5 l Brühe');
+    expect(scaled('1 kg Kartoffeln', 0.5)).toBe('500 g Kartoffeln');
+    expect(scaled('1,5 L Milch', 0.5)).toBe('750 ml Milch');
+    expect(scaled('600-800 g Mehl', 2)).toBe('1,2-1,6 kg Mehl');
+    // The recipe's own units stay: it wrote 1200 g and 0,125 l itself.
+    expect(scaled('800-1200 g Mehl', 1.5)).toBe('1200-1800 g Mehl');
+    expect(scaled('2 TL Zimt', 12)).toBe('24 TL Zimt');
+    expect(scaled('0.125 l Wasser', 2)).toBe('0.25 l Wasser');
+  });
+});
+
+describe('the counted word follows the number', () => {
+  it('in German, adjectives included', () => {
+    expect(scaled('1/2 Vanilleschote (Mark)', 3)).toBe('1½ Vanilleschoten (Mark)');
+    expect(scaled('1 Ei (Größe M)', 2)).toBe('2 Eier (Größe M)');
+    expect(scaled('2 Eier', 0.5)).toBe('1 Ei');
+    expect(scaled('1 kleiner Apfel', 2)).toBe('2 kleine Äpfel');
+    expect(scaled('2 kleine Äpfel', 0.5)).toBe('1 kleiner Apfel');
+    expect(scaled('1 große Zwiebel, gewürfelt', 3)).toBe('3 große Zwiebeln, gewürfelt');
+    expect(scaled('2 Knoblauchzehen', 0.5)).toBe('1 Knoblauchzehe');
+    expect(scaled('2 Dosen Tomaten', 0.5)).toBe('1 Dose Tomaten');
+    expect(scaled('1 Prise Salz', 2)).toBe('2 Prisen Salz');
+    expect(scaled('1 Kartoffelbrei-Packung', 2)).toBe('2 Kartoffelbrei-Packungen');
+  });
+
+  it('in English', () => {
+    expect(scaled('1 large egg', 2)).toBe('2 large eggs');
+    expect(scaled('2 cans tomatoes', 0.5)).toBe('1 can tomatoes');
+    expect(scaled('1 cup flour', 2)).toBe('2 cups flour');
+  });
+
+  it('leaves words written for either number', () => {
+    expect(scaled('1 Zwiebel(n)', 2)).toBe('2 Zwiebel(n)');
+    expect(scaled('1 Scheibe/n Butter', 2)).toBe('2 Scheibe/n Butter');
+    expect(scaled('1 kleine Zwiebel(n), rote', 2)).toBe('2 kleine Zwiebel(n), rote');
+  });
+
+  it('leaves words it does not know', () => {
+    expect(scaled('1 Lebkuchenherz', 2)).toBe('2 Lebkuchenherz');
+    expect(scaled('2 Eier', 2)).toBe('4 Eier');
+  });
+});
+
+describe('amounts in the preparation text', () => {
+  const words = ingredientWords(['75g Dinkelmehl', '50g Mandelmus (hell)', '60-80ml Pflanzenmilch', '1/2 TL Zitronenabrieb', '150 g Zartbitterschokolade', '2 TL Kokosöl']);
+  const step = (line, factor) => scaled(line, factor, { steps: { words } });
+
+  it('scales an amount that names an ingredient', () => {
+    expect(step('Mandelmus, 60ml Milch, Vanillemark und Zitronenabrieb cremig rühren.', 2))
+      .toBe('Mandelmus, 120ml Milch, Vanillemark und Zitronenabrieb cremig rühren.');
+  });
+
+  it('leaves times, temperatures, sizes and amounts per piece', () => {
+    const lines = [
+      'Den Teig 60 Minuten im Kühlschrank ruhen lassen. Etwa 2–3 mm dünn ausrollen.',
+      'Bei 170 °C Ober-/Unterhitze etwa 12-15 Minuten backen.',
+      'Auf die unteren Kekse immer je 1 Klecks (ca. 1/2 TL) Marmelade mittig setzen.',
+      'Ich habe eine Form für 12 große, weiche Lebkuchen verwendet, von denen jeder etwa 60 g wiegt.',
+      'Die Schokolade in 10-15-Sekunden-Schritten schmelzen.',
+      'Falls zu trocken, esslöffelweise mehr Milch dazugeben.',
+    ];
+    for (const l of lines) expect(step(l, 2)).toBe(l);
+  });
+});
+
+describe('the preparation text a recipe has', async () => {
+  const { findRecipeSections } = await import('../../src/recipes/nutrition/recipe-sections.js');
+  it('ends at the source line', () => {
+    const s = findRecipeSections('## Zutaten\n\n- 75g Mehl\n- 60ml Milch\n\n## Zubereitung\n\n1. Mehl mit 60ml Milch verrühren.\n2. Backen.\n\n---\n\nQuelle: [Instagram](https://x.y) · 12 Likes\n');
+    expect(s.steps.map((x) => x.raw)).toEqual(['Mehl mit 60ml Milch verrühren.', 'Backen.']);
+    expect(s.steps[0]).toMatchObject({ offset: 3, line: 7 });
   });
 });

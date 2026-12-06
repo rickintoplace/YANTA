@@ -20,7 +20,7 @@ import { $, escapeAttr, escapeHtml, lucide, state as appState, toast } from '../
 import { getLocale, t } from '../i18n/index.js';
 import { getNoteDoc } from '../yjs.js';
 import { findRecipeSections } from './nutrition/recipe-sections.js';
-import { applySpans, decimalOf, formatAmount, scaleLineSpans, yieldLabelFor } from './recipe-scale.js';
+import { decimalOf, formatAmount, ingredientWords, scaleLineSpans, yieldLabelFor } from './recipe-scale.js';
 import { onRecipeScaleChange, recipeScale, setRecipeScale } from './recipe-scale-state.js';
 
 const LABEL_RE = /zutaten|ingredient|ingrédient|ingredienti|材料/i;
@@ -51,11 +51,35 @@ function recipeOf(markdown) {
   if (!LABEL_RE.test(markdown)) return null;
   const sections = findRecipeSections(markdown);
   if (!sections) return null;
+  const raws = sections.ingredients.map((i) => i.raw);
   return {
     sections,
-    decimal: decimalOf(sections.ingredients.map((i) => i.raw), decimalForLocale()),
+    decimal: decimalOf(raws, decimalForLocale()),
+    words: ingredientWords(raws),
   };
 }
+
+/**
+ * Every line with amounts to show differently: the list, then the
+ * preparation text (stricter there, see scaleLineSpans `steps`).
+ * [{ line, offset, spans }]
+ */
+function scaledLines(recipe, factor) {
+  const { sections, decimal, words } = recipe;
+  const out = [];
+  for (const ing of sections.ingredients) {
+    const spans = scaleLineSpans(ing.raw, factor, { decimal });
+    if (spans.length) out.push({ line: ing.line, offset: ing.offset, spans });
+  }
+  for (const step of sections.steps || []) {
+    const spans = scaleLineSpans(step.raw, factor, { decimal, steps: { words } });
+    if (spans.length) out.push({ line: step.line, offset: step.offset, spans });
+  }
+  return out;
+}
+
+// More dough, a bigger tin: worth a thought when the amounts change.
+const BAKES = /(?<![\p{L}])(?:back|form(?![\p{L}])|förmchen|blech|ofen|springform|auflaufform|bake|baking|oven|pan(?![\p{L}])|tin(?![\p{L}])|tray|moule|four(?![\p{L}])|molde|horno)/iu;
 
 /** The yield's number as shown for `factor` ("18" for 12 × 1.5). */
 function scaledYieldText(y, factor, decimal) {
@@ -79,6 +103,8 @@ function renderControl(el) {
   if (document.activeElement && el.contains(document.activeElement) && document.activeElement.matches('input')) {
     // Typing in the field: leave the field alone, update the rest.
     el.querySelector('.yrs-label').textContent = label;
+    const note = el.querySelector('.yrs-note');
+    if (note) note.hidden = !(scaled && el.__spec.bakes);
   } else {
     el.innerHTML = `
       <span class="yrs-icon" aria-hidden="true">${lucide('scale', 14)}</span>
@@ -89,7 +115,8 @@ function renderControl(el) {
       <span class="yrs-actions"${scaled ? '' : ' hidden'}>
         <button type="button" class="yrs-link" data-act="reset" title="${escapeAttr(t('recipes.scale.resetHint'))}">${escapeHtml(y ? t('recipes.scale.reset', { count: formatCount(y.count) }) : t('recipes.scale.resetFactor'))}</button>
         <button type="button" class="yrs-link" data-act="apply" title="${escapeAttr(t('recipes.scale.applyHint'))}">${escapeHtml(t('recipes.scale.apply'))}</button>
-      </span>`;
+      </span>
+      <span class="yrs-note"${scaled && el.__spec.bakes ? '' : ' hidden'}>${escapeHtml(t('recipes.scale.bakeHint'))}</span>`;
   }
   el.classList.toggle('is-scaled', scaled);
 }
@@ -201,11 +228,9 @@ function scaleEdits(markdown, factor) {
   for (let i = 0; i < markdown.length; i++) if (markdown[i] === '\n') starts.push(i + 1);
 
   const edits = [];
-  for (const ing of sections.ingredients) {
-    for (const s of scaleLineSpans(ing.raw, factor, { decimal })) {
-      const at = starts[ing.line] + ing.offset;
-      edits.push({ from: at + s.from, to: at + s.to, insert: s.text });
-    }
+  for (const { line, offset, spans } of scaledLines(recipe, factor)) {
+    const at = starts[line] + offset;
+    for (const s of spans) edits.push({ from: at + s.from, to: at + s.to, insert: s.text });
   }
   const src = sections.yield?.source;
   if (src) {
@@ -291,10 +316,12 @@ class AmountWidget extends WidgetType {
 
 function controlSpec(sections, noteId) {
   const y = sections.yield;
+  const bakes = (sections.steps || []).some((st) => BAKES.test(st.raw));
   return {
     noteId,
     yield: y ? { count: y.count, unit: y.unit, label: y.label || '' } : null,
-    key: `${noteId}\n${y ? `${y.count}|${y.unit}|${y.label}` : '-'}`,
+    bakes,
+    key: `${noteId}\n${y ? `${y.count}|${y.unit}|${y.label}` : '-'}\n${bakes}`,
   };
 }
 
@@ -325,10 +352,10 @@ function buildAmounts(view, noteId) {
   }
 
   const { sections, decimal } = recipe;
-  for (const ing of sections.ingredients) {
-    if (busyLines.has(ing.line)) continue;
-    const at = state.doc.line(ing.line + 1).from + ing.offset;
-    for (const s of scaleLineSpans(ing.raw, factor, { decimal })) {
+  for (const { line, offset, spans } of scaledLines(recipe, factor)) {
+    if (busyLines.has(line)) continue;
+    const at = state.doc.line(line + 1).from + offset;
+    for (const s of spans) {
       b.push(Decoration.replace({ widget: new AmountWidget(s.text, s.original) }).range(at + s.from, at + s.to));
     }
   }
@@ -398,6 +425,9 @@ function findToken(text, token, pos) {
   for (let at = text.indexOf(token, pos); at >= 0; at = text.indexOf(token, at + 1)) {
     const before = text[at - 1] || '';
     const after = text[at + token.length] || '';
+    // Words ("Ei" from a plural) only whole: not the "Ei" in "Eigelb".
+    if (/^\p{L}/u.test(token) && /\p{L}/u.test(before)) continue;
+    if (/\p{L}$/u.test(token) && /\p{L}/u.test(after)) continue;
     if (!/[\d.,/]/.test(before) && !/\d/.test(after) && !/^[.,/]\d/.test(text.slice(at + token.length, at + token.length + 2))) return at;
   }
   return -1;
@@ -438,12 +468,13 @@ function rewriteRendered(lineEl, spans) {
   }
 }
 
-function scalePreviewAmounts(preview, noteId, { sections, decimal }) {
+function scalePreviewAmounts(preview, noteId, recipe) {
+  const { sections, decimal } = recipe;
   const factor = recipeScale(noteId);
   if (factor === 1) return;
-  for (const ing of sections.ingredients) {
-    const lineEl = preview.querySelector(`:scope > .pv-line[data-line="${ing.line}"]`);
-    if (lineEl) rewriteRendered(lineEl, scaleLineSpans(ing.raw, factor, { decimal }));
+  for (const { line, spans } of scaledLines(recipe, factor)) {
+    const lineEl = preview.querySelector(`:scope > .pv-line[data-line="${line}"]`);
+    if (lineEl) rewriteRendered(lineEl, spans);
   }
   const src = sections.yield?.source;
   const yieldEl = src ? preview.querySelector(`:scope > .pv-line[data-line="${src.line}"]`) : null;

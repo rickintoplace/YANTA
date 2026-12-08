@@ -78,9 +78,6 @@ function scaledLines(recipe, factor) {
   return out;
 }
 
-// More dough, a bigger tin: worth a thought when the amounts change.
-const BAKES = /(?<![\p{L}])(?:back|form(?![\p{L}])|förmchen|blech|ofen|springform|auflaufform|bake|baking|oven|pan(?![\p{L}])|tin(?![\p{L}])|tray|moule|four(?![\p{L}])|molde|horno)/iu;
-
 /** The yield's number as shown for `factor` ("18" for 12 × 1.5). */
 function scaledYieldText(y, factor, decimal) {
   const n = y.count * factor;
@@ -90,7 +87,27 @@ function scaledYieldText(y, factor, decimal) {
 
 // ---------------- the stepper -----------------------------------------
 
+function buildControlDom(el) {
+  el.innerHTML = `
+    <span class="yrs-icon" aria-hidden="true">${lucide('scale', 14)}</span>
+    <button type="button" class="yrs-btn" data-act="less" aria-label="${escapeAttr(t('recipes.scale.less'))}">${lucide('minus', 14)}</button>
+    <input class="yrs-count" inputmode="decimal" enterkeyhint="done">
+    <span class="yrs-label"></span>
+    <button type="button" class="yrs-btn" data-act="more" aria-label="${escapeAttr(t('recipes.scale.more'))}">${lucide('plus', 14)}</button>
+    <span class="yrs-actions" hidden>
+      <button type="button" class="yrs-link" data-act="reset" title="${escapeAttr(t('recipes.scale.resetHint'))}"></button>
+      <button type="button" class="yrs-link" data-act="apply" title="${escapeAttr(t('recipes.scale.applyHint'))}">${escapeHtml(t('recipes.scale.apply'))}</button>
+    </span>`;
+  el.__built = true;
+}
+
+/*
+  Updates the control in place: the buttons under the finger stay the
+  same elements (a rebuilt button lost the tap, and its removal moved the
+  focus into the editor).
+*/
 function renderControl(el) {
+  if (!el.__built) buildControlDom(el);
   const { noteId, yield: y } = el.__spec;
   const factor = recipeScale(noteId);
   const scaled = Math.abs(factor - 1) > 1e-9;
@@ -100,24 +117,18 @@ function renderControl(el) {
     : '';
   const value = y ? formatCount(count) : `${formatCount(factor)}×`;
 
-  if (document.activeElement && el.contains(document.activeElement) && document.activeElement.matches('input')) {
-    // Typing in the field: leave the field alone, update the rest.
-    el.querySelector('.yrs-label').textContent = label;
-    const note = el.querySelector('.yrs-note');
-    if (note) note.hidden = !(scaled && el.__spec.bakes);
-  } else {
-    el.innerHTML = `
-      <span class="yrs-icon" aria-hidden="true">${lucide('scale', 14)}</span>
-      <button type="button" class="yrs-btn" data-act="less" aria-label="${escapeAttr(t('recipes.scale.less'))}">${lucide('minus', 14)}</button>
-      <input class="yrs-count" inputmode="decimal" enterkeyhint="done" value="${escapeAttr(value)}" aria-label="${escapeAttr(t(y ? 'recipes.scale.count' : 'recipes.scale.factor'))}" size="${Math.max(2, value.length)}">
-      <span class="yrs-label">${escapeHtml(label)}</span>
-      <button type="button" class="yrs-btn" data-act="more" aria-label="${escapeAttr(t('recipes.scale.more'))}">${lucide('plus', 14)}</button>
-      <span class="yrs-actions"${scaled ? '' : ' hidden'}>
-        <button type="button" class="yrs-link" data-act="reset" title="${escapeAttr(t('recipes.scale.resetHint'))}">${escapeHtml(y ? t('recipes.scale.reset', { count: formatCount(y.count) }) : t('recipes.scale.resetFactor'))}</button>
-        <button type="button" class="yrs-link" data-act="apply" title="${escapeAttr(t('recipes.scale.applyHint'))}">${escapeHtml(t('recipes.scale.apply'))}</button>
-      </span>
-      <span class="yrs-note"${scaled && el.__spec.bakes ? '' : ' hidden'}>${escapeHtml(t('recipes.scale.bakeHint'))}</span>`;
+  const input = el.querySelector('.yrs-count');
+  // While the user types in the field, the field is theirs.
+  if (document.activeElement !== input) {
+    input.value = value;
+    input.size = Math.max(2, value.length);
   }
+  input.setAttribute('aria-label', t(y ? 'recipes.scale.count' : 'recipes.scale.factor'));
+  el.querySelector('.yrs-label').textContent = label;
+  el.querySelector('[data-act="reset"]').textContent = y
+    ? t('recipes.scale.reset', { count: formatCount(y.count) })
+    : t('recipes.scale.resetFactor');
+  el.querySelector('.yrs-actions').hidden = !scaled;
   el.classList.toggle('is-scaled', scaled);
 }
 
@@ -142,11 +153,67 @@ function step(spec, dir) {
   setRecipeScale(noteId, next / y.count);
 }
 
+/*
+  On a phone the "Original · Übernehmen" links wrap to a second line, and
+  the editor answers the taller widget by moving the text: the control
+  slid away under the finger. Put it back where it was once the editor
+  has measured.
+*/
+function keepInPlace(el, top) {
+  const scroller = el.closest('.cm-scroller');
+  if (!scroller) return;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (!el.isConnected) return;
+    const moved = el.getBoundingClientRect().top - top;
+    if (Math.abs(moved) > 1) scroller.scrollTop += moved;
+  }));
+}
+
 function bindControl(el) {
   if (el.__bound) return;
   el.__bound = true;
+
+  const run = (act) => {
+    // A number typed into the field counts first.
+    const input = el.querySelector('.yrs-count');
+    if (document.activeElement === input) input.blur();
+    const spec = el.__spec;
+    const top = el.getBoundingClientRect().top;
+    if (act === 'less') step(spec, -1);
+    else if (act === 'more') step(spec, 1);
+    else if (act === 'reset') setRecipeScale(spec.noteId, 1);
+    else if (act === 'apply') applyScaleToNote(spec.noteId);
+    keepInPlace(el, top);
+  };
+
+  /*
+    The control sits inside the editor's contenteditable. A tap there
+    put the caret into the note — the keyboard opened and the editor
+    scrolled to its caret at the top. Taps on the buttons are therefore
+    handled here, with the browser's own handling (focus, caret, the
+    synthetic click) switched off.
+  */
+  el.addEventListener('touchstart', (e) => {
+    const btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    e.preventDefault();
+    el.__touchAct = btn.dataset.act;
+  }, { passive: false });
+  el.addEventListener('touchend', (e) => {
+    const act = el.__touchAct;
+    el.__touchAct = null;
+    if (!act) return;
+    e.preventDefault();
+    const touch = e.changedTouches[0];
+    const under = touch ? document.elementFromPoint(touch.clientX, touch.clientY) : null;
+    if (under?.closest(`[data-act="${act}"]`)) run(act);
+  }, { passive: false });
+  el.addEventListener('touchcancel', () => {
+    el.__touchAct = null;
+  });
+
   el.addEventListener('mousedown', (e) => {
-    // Keep the editor's selection where it is (buttons only; the field takes focus).
+    // Mouse: keep the editor's selection where it is (the field takes focus).
     if (e.target.closest('button')) e.preventDefault();
   });
   el.addEventListener('click', (e) => {
@@ -154,11 +221,7 @@ function bindControl(el) {
     if (!act) return;
     e.preventDefault();
     e.stopPropagation();
-    const spec = el.__spec;
-    if (act === 'less') step(spec, -1);
-    else if (act === 'more') step(spec, 1);
-    else if (act === 'reset') setRecipeScale(spec.noteId, 1);
-    else if (act === 'apply') applyScaleToNote(spec.noteId);
+    run(act);
   });
   const commit = (input) => {
     const spec = el.__spec;
@@ -316,12 +379,10 @@ class AmountWidget extends WidgetType {
 
 function controlSpec(sections, noteId) {
   const y = sections.yield;
-  const bakes = (sections.steps || []).some((st) => BAKES.test(st.raw));
   return {
     noteId,
     yield: y ? { count: y.count, unit: y.unit, label: y.label || '' } : null,
-    bakes,
-    key: `${noteId}\n${y ? `${y.count}|${y.unit}|${y.label}` : '-'}\n${bakes}`,
+    key: `${noteId}\n${y ? `${y.count}|${y.unit}|${y.label}` : '-'}`,
   };
 }
 

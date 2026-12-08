@@ -472,7 +472,6 @@ export default {
       applyHint: 'Write the shown amounts into the recipe',
       applied: 'Amounts written into the recipe',
       original: 'In the recipe: {value}',
-      bakeHint: 'More or less dough: adjust the tin and baking time if needed.',
     },
     sheetTitle: 'Save recipe',
     folderName: 'Recipes',

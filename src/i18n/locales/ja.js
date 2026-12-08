@@ -459,7 +459,6 @@ export default {
       applyHint: '表示中の分量をレシピに書き込む',
       applied: '分量をレシピに書き込みました',
       original: 'レシピでは: {value}',
-      bakeHint: '生地の量が変わります。型と焼き時間を必要に応じて調整してください。',
     },
     sheetTitle: 'レシピを保存',
     folderName: 'レシピ',

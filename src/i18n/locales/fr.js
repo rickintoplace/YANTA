@@ -465,7 +465,6 @@ export default {
       applyHint: 'Écrire les quantités affichées dans la recette',
       applied: 'Quantités enregistrées dans la recette',
       original: 'Dans la recette : {value}',
-      bakeHint: 'Plus ou moins de pâte : adapter le moule et le temps de cuisson si besoin.',
     },
     sheetTitle: 'Enregistrer la recette',
     folderName: 'Recettes',

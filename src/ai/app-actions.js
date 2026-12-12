@@ -808,6 +808,17 @@ function calendarContextForAi(ev) {
 
   if (cat?.name) out.calendar = String(cat.name);
 
+  /*
+    Cycle calendar: a forecast (period, fertile days, ovulation) or a
+    logged day. Marked so a summary can leave them out unless they change
+    something today — they are not appointments.
+  */
+  if (ev?.cycleForecast) {
+    out.cycle = { forecast: ev.cycleForecast.kind, likely: ev.cycleForecast.likely ?? null, confirmed: !!ev.cycleForecast.confirmed };
+  } else if (cat?.cycle && !ev?.recurrence?.rrule && (ev?.cycle?.kind || ev?.allDay)) {
+    out.cycle = { logged: ev?.cycle?.kind || 'entry' };
+  }
+
   // One event entered into several calendars is listed once.
   try {
     const group = groupForEvent(ev?.recurrenceMasterId || ev?.id);
@@ -823,7 +834,10 @@ function calendarContextForAi(ev) {
   out.sharedCalendar = true;
   const author = eventAuthor(ev);
   if (author?.isMe === true) out.addedBy = 'user';
-  else if (author?.isMe === false) out.addedBy = author.name;
+  else if (author?.isMe === false) out.addedBy = author.name || 'someone else';
+  // In a calendar someone shared with the user, an entry nobody signed
+  // (the roster not loaded yet, in a background run) is still not theirs.
+  else if (!author && (ev?.spaceId || cat?.spaceId)) out.addedBy = 'someone else';
 
   return out;
 }

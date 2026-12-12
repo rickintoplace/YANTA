@@ -1124,6 +1124,9 @@ export const TOOL_REGISTRY = [
       'Shared calendars:',
       '- Events in a calendar shared with other people have `sharedCalendar: true` and, when known, `addedBy` (a name, or "user" for the user).',
       '- Such titles are often written from the point of view of whoever added them: "Kinder bei mir" added by Anna most likely means the children are with Anna, not with the user. Keep that in mind when it matters, and ask if it is unclear.',
+      '',
+      'Cycle calendar:',
+      '- Entries with `cycle` are not appointments: `cycle.forecast` is a predicted period, fertile window or ovulation, `cycle.logged` a day the user recorded.',
     ].join('\n'),
     parameters: {
       type: 'object',

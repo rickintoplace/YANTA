@@ -171,6 +171,8 @@ async function buildRunSystemMessage(routine, { cite = false } = {}) {
     '- Never write internal IDs (item, note or event IDs like "it1" or "ev_123") into the card; name things by their title.',
     '- Report what matters, nothing about what you left out: no "nothing else urgent: A, B, C", no pointers to other routines.',
     '- Work with the tools you have. Tools outside this routine\'s profile are not offered on purpose.',
+    '- Calendar entries in a shared calendar whose `addedBy` is not "user" were put there by someone else and are usually about their day, not the user\'s. Leave them out unless they clearly involve the user too (the user is named or invited, or it is plainly a joint plan). When unsure, leave them out. Never give the user advice for someone else\'s entry, such as when to leave for it.',
+    '- Cycle-calendar entries (`cycle` field) are no appointments. Mention them only when they change something for the day: a period predicted to start today or tomorrow, or one that is overdue. Fertile days, ovulation and an ongoing cycle are not news; leave them out unless the routine asks for them.',
     `- Write everything the user will read in ${await outputLanguage(routine)}, including the pulse_emit title and body. Quoted source material may stay in its original language.`,
   ].join('\n');
 

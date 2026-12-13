@@ -180,12 +180,14 @@ private class CalendarRowFactory(
         views.setTextViewText(R.id.row_title, event.title)
         views.setThemedTextColor(R.id.row_title, theme.text, theme)
 
+        // Second line: whose entry it is (shared calendars), then where.
+        val secondLine = listOf(event.byline, event.location).filter { it.isNotBlank() }.joinToString(" · ")
         views.setViewVisibility(
             R.id.row_location,
-            if (event.location.isBlank()) View.GONE else View.VISIBLE,
+            if (secondLine.isBlank()) View.GONE else View.VISIBLE,
         )
-        if (event.location.isNotBlank()) {
-            views.setTextViewText(R.id.row_location, event.location)
+        if (secondLine.isNotBlank()) {
+            views.setTextViewText(R.id.row_location, secondLine)
             views.setThemedTextColor(R.id.row_location, theme.textDim, theme)
         }
 

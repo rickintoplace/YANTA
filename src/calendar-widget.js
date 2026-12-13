@@ -20,6 +20,8 @@ import {
   setDashboardWidgetEmpty,
 } from './dashboard-widgets.js';
 import { categoryIsShared } from './spaces/calendar-registry.js';
+import { eventAuthorIfOther } from './spaces/event-author.js';
+import { personHue, personInitials } from './spaces/people-avatars.js';
 import { getLocale, t } from './i18n/index.js';
 
 import {
@@ -585,6 +587,49 @@ function injectCss() {
   text-overflow: ellipsis;
 }
 
+.yanta-cal-dash-by {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+  color: var(--text-dim);
+  font-size: 11.5px;
+}
+
+.yanta-cal-dash-by-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Someone else's entry: their initials, tinted like their avatar. */
+.yanta-cal-dash-author {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+
+  width: 14px;
+  height: 14px;
+  margin-right: 3px;
+
+  border-radius: 999px;
+  background: hsl(var(--person-hue, 210) 55% 45%);
+  color: #fff;
+
+  font-size: 7.5px;
+  font-weight: 800;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.yanta-cal-dash-by .yanta-cal-dash-author {
+  margin-right: 0;
+}
+
 .yanta-cal-dash-shared {
   display: inline-flex;
   align-items: center;
@@ -822,6 +867,26 @@ function injectCss() {
 
 // ---------------- view renderers ----------------------------------
 
+/*
+  Someone else's entry in a shared calendar says whose it is, as in the
+  calendar itself: their initials, tinted like their avatar.
+*/
+function authorOf(ev) {
+  const author = eventAuthorIfOther(ev);
+  return author?.name ? author : null;
+}
+
+function authorBadge(author) {
+  const badge = el('span', { class: 'yanta-cal-dash-author', 'aria-hidden': 'true' }, personInitials(author));
+  badge.style.setProperty('--person-hue', String(personHue(author)));
+  return badge;
+}
+
+/** "Weihnachtsfeier · Eingetragen von Anna" for a tooltip. */
+function titleWithAuthor(text, author) {
+  return author ? `${text} · ${t('calendar.author.addedBy', { name: author.name })}` : text;
+}
+
 function eventRow(ev, { showDate = true, refDay = startOfDay(new Date()) } = {}) {
   const row = el('div', { class: 'yanta-cal-dash-row', role: 'button', tabindex: '0' });
 
@@ -847,8 +912,16 @@ function eventRow(ev, { showDate = true, refDay = startOfDay(new Date()) } = {})
 
   // Shared calendars stay recognizable in the widget too.
   const cat = ev.categoryId ? state.calendarCategories?.get?.(ev.categoryId) : null;
+  const author = authorOf(ev);
 
-  if (cat?.spaceId || ev.spaceId || categoryIsShared(ev.categoryId)) {
+  if (author) {
+    const by = el('span', {
+      class: 'yanta-cal-dash-by',
+      title: t('calendar.author.chip', { name: author.name, calendar: cat?.name || '' }),
+    });
+    by.append(authorBadge(author), el('span', { class: 'yanta-cal-dash-by-name' }, author.name));
+    what.append(by);
+  } else if (cat?.spaceId || ev.spaceId || categoryIsShared(ev.categoryId)) {
     const shared = el('span', {
       class: 'yanta-cal-dash-shared',
       title: t('calendarWidget.sharedCalendar', { name: cat?.name || '' }),
@@ -928,13 +1001,15 @@ async function renderWeekView(body, ref = navAnchor()) {
     bandEl.style.gridTemplateRows = `repeat(${band.laneCount}, auto)`;
 
     for (const seg of band.segments) {
+      const author = authorOf(seg.ev);
       const bar = el('div', {
         class: 'yanta-cal-dash-week-bar',
-        title: seg.ev.title || t('calendarWidget.untitledEvent'),
+        title: titleWithAuthor(seg.ev.title || t('calendarWidget.untitledEvent'), author),
         role: 'button',
         tabindex: '0',
         onclick: openFromGrid,
       }, seg.ev.title || t('calendarWidget.untitledEvent'));
+      if (author) bar.prepend(authorBadge(author));
 
       bar.style.gridRow = String(seg.lane + 1);
       applyBarSpan(bar, seg, eventColor(seg.ev));
@@ -962,10 +1037,12 @@ async function renderWeekView(body, ref = navAnchor()) {
     cell.append(head);
 
     for (const ev of dayEvents.slice(0, 3)) {
+      const author = authorOf(ev);
       const chip = el('div', {
         class: 'yanta-cal-dash-chip',
-        title: `${timeLabel(ev)} ${ev.title || ''}`.trim(),
+        title: titleWithAuthor(`${timeLabel(ev)} ${ev.title || ''}`.trim(), author),
       }, ev.title || t('note.untitled'));
+      if (author) chip.prepend(authorBadge(author));
 
       chip.style.setProperty('--chip-color', eventColor(ev));
       cell.append(chip);
@@ -1071,7 +1148,7 @@ async function renderMonthView(body, ref = navAnchor()) {
     for (const seg of layout.segments) {
       const bar = el('div', {
         class: 'yanta-cal-dash-month-bar',
-        title: seg.ev.title || t('calendarWidget.untitledEvent'),
+        title: titleWithAuthor(seg.ev.title || t('calendarWidget.untitledEvent'), authorOf(seg.ev)),
       });
       bar.style.gridRow = String(seg.lane + 2);
       applyBarSpan(bar, seg, eventColor(seg.ev));
@@ -1249,16 +1326,20 @@ async function renderCalendarWidget() {
     setDashboardWidgetEmpty(section, !show);
   };
 
+  // Names arrive after the events (the people of a shared calendar, the
+  // own identity): the author badges follow.
+  const UPDATE_EVENTS = ['yanta-calendar-updated', 'yanta-space-people-changed', 'yanta-own-identity-changed'];
+
   const onCalendarUpdated = () => {
     if (!section.isConnected) {
-      window.removeEventListener('yanta-calendar-updated', onCalendarUpdated);
+      for (const name of UPDATE_EVENTS) window.removeEventListener(name, onCalendarUpdated);
       return;
     }
 
     sync().catch(() => {});
   };
 
-  window.addEventListener('yanta-calendar-updated', onCalendarUpdated);
+  for (const name of UPDATE_EVENTS) window.addEventListener(name, onCalendarUpdated);
 
   await sync();
 

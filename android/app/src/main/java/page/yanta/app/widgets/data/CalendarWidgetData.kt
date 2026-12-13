@@ -28,6 +28,8 @@ data class WidgetEvent(
     val color: Int,
     val textColor: Int,
     val location: String,
+    /** "Eingetragen von Anna" for someone else's entry in a shared calendar, else "". */
+    val byline: String = "",
     val editable: Boolean,
 ) {
     fun startDate(zone: ZoneId): LocalDate =
@@ -190,6 +192,7 @@ data class CalendarWidgetData(
                 color = color,
                 textColor = parseColor(obj.optString("textColor"), Color.WHITE),
                 location = obj.optString("location"),
+                byline = obj.optString("byline"),
                 editable = obj.optBoolean("editable", false),
             )
         }

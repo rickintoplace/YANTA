@@ -10006,6 +10006,11 @@ export function calendarEventsForNativeSurfaces(start, end, {
         color: ev.backgroundColor,
         textColor: ev.textColor,
         location: String(raw?.location || ''),
+        // Someone else's entry in a shared calendar: "Eingetragen von Anna".
+        byline: (() => {
+          const author = raw && ev.extendedProps?.yantaKind === 'event' ? eventAuthorIfOther(raw) : null;
+          return author?.name ? i18n('calendar.author.addedBy', { name: author.name }) : '';
+        })(),
 
         /*
           Only stored events (and their occurrences) have an editable

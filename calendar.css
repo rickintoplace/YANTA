@@ -4603,3 +4603,15 @@ body.cal-guest-page { display: block; overflow: auto; height: 100dvh; padding: 6
   .yanta-calendar-event-card .yanta-cal-participants-head { gap: 2px 8px; }
   .yanta-calendar-event-card .yanta-calendar-date-preview { margin-bottom: 0; }
 }
+.yanta-calendar-event-card .yanta-cal-participants-head .cal-attending {
+  min-width: 48px;
+  justify-content: center;
+}
+.yanta-calendar-event-card [data-field="allDay"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+}
+@media (pointer: coarse) {
+  .cal-attending, .yanta-calendar-event-body label.cal-attending { min-height: 44px; }
+}

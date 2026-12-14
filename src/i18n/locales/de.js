@@ -10,7 +10,6 @@ export default {
   invite: {
     search: "Person suchen",
     conflict: "Überschneidung mit „{title}“",
-    attending: "Ich nehme teil",
     unmatched: "Keine eindeutige Zuordnung",
     me: "Du",
     guest: "Gast · ungeprüft",
@@ -3101,7 +3100,7 @@ export default {
         },
       },
       organizer: 'Organisator',
-      title: 'Teilnehmende',
+      title: 'Teilnehmer',
     },
     link: {
       openEvent: 'Termin öffnen',

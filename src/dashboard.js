@@ -1741,7 +1741,8 @@ function getDashboardItems() {
     }, 60_000);
   
     MOBILE_MQ.addEventListener?.('change', () => {
-      if (isMobile() && !state.currentNoteId) {
+      // A resize must not replace the history entry of an open editor.
+      if (isMobile() && !state.currentNoteId && !history.state?.yantaOverlay) {
         showDashboard({ replace: true });
       }
     });

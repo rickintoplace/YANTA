@@ -4533,3 +4533,73 @@ body.cal-guest-page { display: block; overflow: auto; height: 100dvh; padding: 6
 @media (min-width: 390px) and (max-width: 760px) {
   .yanta-calendar-event-actions [data-action="export"] span { display: inline; }
 }
+
+/* Event editor: keep the field edges stable as the form grows. */
+.yanta-calendar-event-card .yanta-calendar-event-body {
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+.cal-place-calendar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 10px;
+}
+.cal-place-calendar > label { min-width: 0; }
+.yanta-calendar-event-card .yanta-calendar-date-cell { margin: 0; }
+.yanta-calendar-event-card .yanta-calendar-when { margin-bottom: 6px; }
+.yanta-calendar-event-card textarea[data-field="description"] { min-height: 60px; }
+.yanta-calendar-event-card .yanta-cal-participants {
+  margin: 2px 0 12px;
+  padding: 8px 12px;
+  background: color-mix(in srgb, var(--accent) 4%, var(--bg-elev));
+  border-radius: 12px;
+}
+.yanta-calendar-event-card .yanta-cal-participants-head { margin: 0; gap: 12px; }
+.yanta-calendar-event-card .yanta-cal-participants-head strong,
+.yanta-calendar-event-card .yanta-calendar-repeat-toggle strong {
+  display: inline-flex; gap: 7px; align-items: center; font-weight: 600;
+}
+.yanta-calendar-event-card .yanta-cal-participants-head strong { margin-right: auto; }
+.yanta-calendar-event-card .yanta-cal-participants-head .btn { font-size: 13px; padding: 6px 10px; }
+.yanta-cal-participants > ul, .yanta-cal-participants > small { margin-top: 6px; }
+.cal-invite-options label.cal-attending,
+.yanta-calendar-event-body label.cal-attending {
+  display: flex; flex-direction: row; align-items: center; cursor: pointer;
+  gap: 8px; margin: 0; font-size: 13px; color: var(--text); min-height: 36px;
+}
+.cal-attending input, .cal-note-options input { width: 17px; height: 17px; flex: none; accent-color: var(--accent); }
+.cal-invite-options [data-members] { max-height: 40dvh; overflow-y: auto; scrollbar-gutter: stable; }
+.cal-invite-options [data-person] { padding: 4px 8px; border-radius: 8px; overflow-wrap: anywhere; }
+.cal-invite-options [data-person]:hover { background: var(--bg-elev-2); }
+.cal-invite-options [hidden] { display: none !important; }
+.cal-invite-picker .ys-foot .btn { white-space: normal; }
+.cal-invite-picker .ys-foot .primary { flex: 1 1 180px; }
+.cal-invite-picker [data-guest-info] { font-size: 13px; }
+.yanta-calendar-event-card .cal-place-calendar .text-input { min-height: 34px; }
+.yanta-calendar-event-card .yanta-calendar-reminders-box:not([open]) { gap: 0; }
+.yanta-calendar-event-card .cal-editor-details[open] { padding-bottom: 12px; }
+.yanta-calendar-event-card .cal-editor-details,
+.yanta-calendar-event-card .yanta-calendar-recurrence-box { margin-top: 0; padding-block: 0; }
+.yanta-calendar-event-card .yanta-calendar-repeat-toggle {
+  grid-template-columns: 1fr auto;
+  min-height: 46px;
+}
+.yanta-calendar-event-card .yanta-calendar-repeat-toggle input { grid-column: 2; grid-row: 1; margin: 0; }
+.cal-editor-details summary {
+  display: flex; align-items: center; gap: 7px; min-height: 46px;
+  font-size: 13px; font-weight: 600; cursor: pointer; list-style: none;
+}
+.cal-editor-details summary::-webkit-details-marker { display: none; }
+.cal-editor-details summary small {
+  margin-left: auto; font-size: 12px; font-weight: 400; color: var(--text-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+}
+.cal-editor-details summary svg, .yanta-calendar-repeat-toggle svg { color: var(--text-dim); flex: none; }
+.cal-editor-details[open] summary svg:last-child { transform: rotate(180deg); }
+.cal-note-options { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: space-between; }
+.cal-note-options label.yanta-calendar-switch { margin: 0; }
+@media (max-width: 600px) {
+  .cal-place-calendar { grid-template-columns: minmax(0, 1fr); }
+  .yanta-calendar-event-card .yanta-cal-participants-head { gap: 2px 8px; }
+  .yanta-calendar-event-card .yanta-calendar-date-preview { margin-bottom: 0; }
+}

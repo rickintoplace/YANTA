@@ -10,7 +10,6 @@ export default {
   invite: {
     search: "Rechercher une personne",
     conflict: "Chevauche « {title} »",
-    attending: "Je participe",
     unmatched: "Aucune correspondance unique",
     me: "Vous",
     guest: "Invité non vérifié",

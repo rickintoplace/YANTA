@@ -500,9 +500,12 @@ function remindersEditorHtml(ev = {}, {
   const allDay = !!ev.allDay;
 
   return `
-    <section class="yanta-calendar-reminders-box" data-reminders-box data-all-day="${allDay ? '1' : '0'}">
+    <details class="yanta-calendar-reminders-box cal-editor-details" data-reminders-box data-all-day="${allDay ? '1' : '0'}">
+      <summary>
+        ${lucide('bell', 15)} ${escapeHtml(i18n('calendar.reminders.title'))}
+        <small data-reminder-summary></small>${lucide('chevron-down', 15)}
+      </summary>
       <div class="yanta-calendar-reminders-head">
-        <strong>${lucide('bell', 14)} ${escapeHtml(i18n('calendar.reminders.title'))}</strong>
         <button type="button" class="btn compact" data-reminder-add>
           ${lucide('plus', 13)} ${escapeHtml(i18n('calendar.reminders.add'))}
         </button>
@@ -531,7 +534,7 @@ function remindersEditorHtml(ev = {}, {
         editingExisting,
         hasReminders: reminders.length > 0,
       })}
-    </section>
+    </details>
   `;
 }
 
@@ -6344,8 +6347,7 @@ function recurrenceEditorHtml(ev = {}) {
       <label class="switch yanta-calendar-switch yanta-calendar-repeat-toggle">
         <input type="checkbox" data-field="recurrenceEnabled" ${ui.enabled ? 'checked' : ''} />
         <span>
-          <strong>${escapeHtml(i18n('calendar.recurrence.repeat'))}</strong>
-          <small>${escapeHtml(i18n('calendar.recurrence.repeatHint'))}</small>
+          <strong>${lucide('repeat', 15)} ${escapeHtml(i18n('calendar.recurrence.repeat'))}</strong>
         </span>
       </label>
 
@@ -12828,45 +12830,27 @@ function openEventEditor(input = {}) {
     const canCreateNote = !markdownRef;
 
     host.innerHTML = `
-      <div class="yanta-calendar-note-link-head">
-        <strong>${lucide('file-text', 14)} ${escapeHtml(i18n('calendar.editor.notes'))}</strong>
+      <summary>
+        ${lucide('file-text', 15)} ${escapeHtml(i18n('calendar.editor.notes'))}
+        <small data-note-summary>${linkedNoteMeta ? escapeHtml(linkedNoteMeta.title || i18n('note.untitled')) : ''}</small>
+        ${lucide('chevron-down', 15)}
+      </summary>
+      <div class="cal-note-options">
+        ${linkedNoteMeta ? `
+          ${editingExisting ? `<button class="btn" data-action="open-note">${lucide('corner-down-right', 14)} ${escapeHtml(i18n('calendar.editor.openNote'))}</button>` : ''}
+          <button class="btn" data-action="unlink-note">${lucide('unlink', 14)} ${escapeHtml(i18n('calendar.link.unlink'))}</button>
+        ` : `
+          ${canCreateNote ? `<label class="switch yanta-calendar-switch">
+            <input type="checkbox" data-field="createNote" />
+            <span>${escapeHtml(i18n('calendar.editor.createNote'))}</span>
+          </label>` : ''}
+          <button class="btn" data-action="link-existing-note">${lucide('link', 14)} ${escapeHtml(i18n('calendar.editor.linkExisting'))}</button>
+        `}
       </div>
-
-      ${
-        linkedNoteMeta
-          ? `
-            <div class="yanta-calendar-linked-note">
-              <span class="yanta-calendar-linked-note-icon">${lucide(linkedNoteMeta.icon || 'file-text', 15)}</span>
-              <span class="yanta-calendar-linked-note-title">${escapeHtml(linkedNoteMeta.title || i18n('note.untitled'))}</span>
-            </div>
-
-            <div class="compress-actions" style="justify-content:flex-start;margin-top:8px">
-              ${editingExisting ? `<button class="btn" data-action="open-note">${lucide('corner-down-right', 14)} ${escapeHtml(i18n('calendar.editor.openNote'))}</button>` : ''}
-              <button class="btn" data-action="unlink-note">${lucide('unlink', 14)} ${escapeHtml(i18n('calendar.link.unlink'))}</button>
-            </div>
-          `
-          : canCreateNote
-            ? `
-              <label class="switch yanta-calendar-switch" style="margin-bottom:8px">
-                <input type="checkbox" data-field="createNote" />
-                <span>${escapeHtml(i18n('calendar.editor.createNote'))}</span>
-              </label>
-
-              <div class="compress-actions" style="justify-content:flex-start">
-                <button class="btn" data-action="link-existing-note">${lucide('link', 14)} ${escapeHtml(i18n('calendar.editor.linkExisting'))}</button>
-              </div>
-            `
-            : `
-              <div class="hint" style="color:var(--text-dim);font-size:12px;margin-bottom:8px">
-                ${escapeHtml(i18n('calendar.editor.noNote'))}
-              </div>
-
-              <div class="compress-actions" style="justify-content:flex-start">
-                <button class="btn" data-action="link-existing-note">${lucide('link', 14)} ${escapeHtml(i18n('calendar.editor.linkExisting'))}</button>
-              </div>
-            `
-      }
     `;
+    host.querySelector('[data-field="createNote"]')?.addEventListener('change', e => {
+      host.querySelector('[data-note-summary]').textContent = e.target.checked ? i18n('calendar.editor.createNote') : '';
+    });
 
     host.querySelector('[data-action="link-existing-note"]')?.addEventListener('click', async () => {
       const note = await openCalendarNotePicker({
@@ -13031,23 +13015,25 @@ function openEventEditor(input = {}) {
           <div class="yanta-calendar-date-preview" data-conflict hidden></div>
         </section>
 
-        <label class="yanta-calendar-field-with-icon">
-          <span class="yanta-calendar-field-label">${lucide('map-pin', 13)} ${escapeHtml(i18n('calendar.editor.location'))}</span>
-          <input class="text-input" data-field="location" value="${escapeAttr(ev.location || '')}" placeholder="${escapeAttr(i18n('calendar.editor.locationPlaceholder'))}" autocomplete="off" spellcheck="false" />
-        </label>
+        <div class="cal-place-calendar">
+          <label class="yanta-calendar-field-with-icon">
+            <span class="yanta-calendar-field-label">${lucide('map-pin', 13)} ${escapeHtml(i18n('calendar.editor.location'))}</span>
+            <input class="text-input" data-field="location" value="${escapeAttr(ev.location || '')}" placeholder="${escapeAttr(i18n('calendar.editor.locationPlaceholder'))}" autocomplete="off" spellcheck="false" />
+          </label>
 
-        <label class="yanta-calendar-field-with-icon">
-          <span class="yanta-calendar-field-label">${lucide('calendar', 13)} ${escapeHtml(i18n('calendarWidget.title'))}</span>
-          <span class="yanta-calendar-category-row">
-            <select class="text-input" data-field="categoryId">
-              ${categoryOptionsHtml(ev.categoryId)}
-            </select>
-            <span class="yanta-calendar-also-add" data-also-add-wrap hidden>
-              ${lucide('plus', 15)}
-              <select data-also-add aria-label="${escapeAttr(i18n('calendar.group.add'))}" title="${escapeAttr(i18n('calendar.group.add'))}"></select>
+          <label class="yanta-calendar-field-with-icon">
+            <span class="yanta-calendar-field-label">${lucide('calendar', 13)} ${escapeHtml(i18n('calendarWidget.title'))}</span>
+            <span class="yanta-calendar-category-row">
+              <select class="text-input" data-field="categoryId">
+                ${categoryOptionsHtml(ev.categoryId)}
+              </select>
+              <span class="yanta-calendar-also-add" data-also-add-wrap hidden>
+                ${lucide('plus', 15)}
+                <select data-also-add aria-label="${escapeAttr(i18n('calendar.group.add'))}" title="${escapeAttr(i18n('calendar.group.add'))}"></select>
+              </span>
             </span>
-          </span>
-        </label>
+          </label>
+        </div>
 
         <div class="yanta-calendar-also-row" data-also-row hidden></div>
 
@@ -13069,7 +13055,7 @@ function openEventEditor(input = {}) {
 
         <input type="hidden" data-field="noteId" value="${escapeAttr(ev.noteId || '')}" />
 
-        <section class="yanta-calendar-note-link-box" data-note-section></section>
+        <details class="yanta-calendar-note-link-box cal-editor-details" data-note-section></details>
       </div>
 
       <footer class="compress-actions yanta-calendar-event-actions">
@@ -13841,6 +13827,27 @@ function openEventEditor(input = {}) {
   setupRecurrenceEditor(modal, ev);
   remindersEditor = setupRemindersEditor(modal, ev, { editingExisting });
 
+  // Read the localized labels already shown in the reminder controls.
+  const reminderBox = modal.querySelector('[data-reminders-box]');
+  const summarizeReminders = () => {
+    const labels = [...reminderBox.querySelectorAll('[data-reminder-row]')]
+      .filter(row => row.querySelector('[data-reminder-enabled]')?.checked)
+      .map(row => {
+        const select = row.querySelector('select');
+        if (select?.value === 'custom') {
+          return row.querySelector('[data-reminder-custom]').value + ' ' + i18n('calendar.reminders.minBefore');
+        }
+        return [select?.selectedOptions[0]?.textContent.trim(), row.querySelector('[data-reminder-time]')?.value].filter(Boolean).join(' ');
+      });
+    reminderBox.querySelector('[data-reminder-summary]').textContent = labels.join(' · ') || i18n('calendar.reminders.empty');
+  };
+  reminderBox.addEventListener('toggle', summarizeReminders);
+  reminderBox.addEventListener('change', summarizeReminders);
+  reminderBox.addEventListener('click', e => {
+    if (e.target.closest('[data-reminder-add], [data-reminder-remove]')) summarizeReminders();
+  });
+  allDayInput?.addEventListener('change', summarizeReminders);
+  summarizeReminders();
   renderNoteSection();
   updateDatePreviews();
 

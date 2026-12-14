@@ -10,7 +10,6 @@ export default {
   invite: {
     search: "Buscar persona",
     conflict: "Coincide con «{title}»",
-    attending: "Asistiré",
     unmatched: "Sin coincidencia única",
     me: "Tú",
     guest: "Invitado sin verificar",

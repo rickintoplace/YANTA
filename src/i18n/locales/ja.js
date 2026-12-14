@@ -11,7 +11,6 @@ export default {
   invite: {
     search: "参加者を検索",
     conflict: "「{title}」と重複しています",
-    attending: "参加する",
     unmatched: "一致する人を特定できません",
     me: "あなた",
     guest: "未確認のゲスト",

@@ -2,9 +2,9 @@
 
 ## Bedienung
 
-Bei einem neuen Termin ist die eigene Teilnahme vorausgewählt. Unter **Teilnehmende → Einladen** lassen sich die Mitglieder des ausgewählten Kalenders hinzufügen. Bei mehr als vier verfügbaren Personen erscheint ein Suchfeld. Änderungen an der Liste und an Notizverknüpfungen werden mit dem Termin gespeichert. Notiztexte behalten ihre eigene automatische Speicherung. Eine Antwort auf eine Einladung wird direkt abgeschickt.
+Bei einem neuen Termin ist unter **Teilnehmer** der Eintrag **Du** vorausgewählt. Wer nur organisiert, kann das Häkchen dort entfernen. Unter **Teilnehmer → Einladen** lassen sich die Mitglieder des ausgewählten Kalenders hinzufügen. Bei mehr als vier verfügbaren Personen erscheint ein Suchfeld. Mit **Fertig** wird die Auswahl in den Entwurf übernommen. Änderungen an der Liste und an Notizverknüpfungen werden mit dem Termin gespeichert. Notiztexte behalten ihre eigene automatische Speicherung. Eine Antwort auf eine Einladung wird direkt abgeschickt.
 
-Für Gäste **Nach dem Speichern per Link oder E-Mail einladen** aktivieren. Nach dem Speichern öffnet sich die Linkverwaltung. Persönliche Links führen genau eine Antwort, auch wenn sie in einem zweiten Browser geöffnet werden. Bei einem offenen Link erhält jeder Browser eine eigene Kennung. Mit **Mail öffnen** öffnet sich ein Entwurf im Mailprogramm. Der Versand erfolgt dort.
+Für Gäste unter **Einladen** die Option **Nach dem Speichern per Link oder E-Mail einladen** wählen. In einem privaten Kalender genügt **Weiter**. Nach dem Speichern öffnet sich die Linkverwaltung. Persönliche Links führen genau eine Antwort, auch wenn sie in einem zweiten Browser geöffnet werden. Bei einem offenen Link erhält jeder Browser eine eigene Kennung. Mit **Mail öffnen** öffnet sich ein Entwurf im Mailprogramm. Der Versand erfolgt dort.
 
 Wer einen vollständigen Link hat, kann den Termin lesen und antworten. Auch ein persönlicher Link kann weitergeleitet werden. YANTA kennzeichnet Gäste daher als ungeprüft. Gäste sehen Titel, Zeit, Ort, Beschreibung, Absagestatus und gegebenenfalls die Serienregel. Die Gastansicht enthält keine Notizen, Erinnerungen oder weiteren Teilnehmer. Gastlinks gelten bei Serien für die ganze Serie. Einzelne Abweichungen werden auf der Gastseite nicht dargestellt.
 

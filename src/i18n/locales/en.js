@@ -17,7 +17,6 @@ export default {
   invite: {
     search: "Find a person",
     conflict: "Overlaps with “{title}”",
-    attending: "I am attending",
     unmatched: "No unique match",
     me: "You",
     guest: "Unverified guest",

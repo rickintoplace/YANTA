@@ -1,3 +1,4 @@
+import { participationForAi } from '../calendar-participation.js';
 // ============================================================
 // YANTA AI — Explicit context attachments
 // Notes, folders, calendar events, uploads, PDFs, DOCX, images.
@@ -170,6 +171,7 @@ async function calendarEventText(eventId) {
         ? `End (all-day, last day inclusive): ${toLocalDate(ev.end || ev.start)}`
         : `End: ${ev.end ? toLocalIso(ev.end) : ''}`,
       allDay ? '' : `Time zone: ${localTimeZone()}`,
+      ...Object.entries(participationForAi(ev)).map(([key, value]) => `${key}: ${JSON.stringify(value)}`),
       ev.location ? `Location: ${ev.location}` : '',
       ev.categoryId ? `Category ID: ${ev.categoryId}` : '',
       ev.noteId ? `Linked note ID: ${ev.noteId}` : '',

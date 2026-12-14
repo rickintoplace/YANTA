@@ -1,3 +1,4 @@
+import { defaultOrganizer, participationForAi } from '../calendar-participation.js';
 // ============================================================
 // YANTA AI — UI-independent app actions
 // ============================================================
@@ -859,6 +860,7 @@ function compactCalendarEventForAi(ev, {
 
     categoryId: ev.categoryId || null,
     ...calendarContextForAi(ev),
+    ...participationForAi(ev),
     icon: ev.icon || null,
     color: ev.color || null,
 
@@ -965,6 +967,8 @@ export async function searchEventsAction({
         ev.description || '',
         ev.location || '',
         ev.tags?.join(' ') || '',
+        ev.organizer?.name || '',
+        ...(participationForAi(ev).attendees || []).map(p => p.name),
         ev.noteId || '',
       ].join(' ').toLowerCase().includes(q);
     })
@@ -995,6 +999,7 @@ export async function searchEventsAction({
 
 export async function createEventAction(args = {}) {
   const {
+    openNewCalendarEvent,
     hydrateCalendarStateFromVault,
     putCalendarEvent,
   } = await import('../calendar.js');
@@ -1010,7 +1015,7 @@ export async function createEventAction(args = {}) {
     ...(args.color !== undefined ? { color: args.color } : {}),
   });
 
-  const ev = putCalendarEvent({
+  const draft = {
     title: args.title || 'Untitled event',
     start: args.start,
     end: args.end || null,
@@ -1026,13 +1031,20 @@ export async function createEventAction(args = {}) {
       ? args.recurrenceExceptions
       : [],
     recurrenceOverrides: args.recurrenceOverrides || {},
-  });
+  };
+
+  if (Array.isArray(args.attendeeNames) && args.attendeeNames.length) {
+    openNewCalendarEvent({ ...draft, suggestedAttendees: args.attendeeNames });
+    return { draft: true, saved: false, needsUserReview: true };
+  }
+  const name = await store.settings.get('userName', '').catch(() => '');
+  const ev = putCalendarEvent({ ...draft, organizer: defaultOrganizer(name) });
 
   if (!ev) {
     throw new Error('Could not create event');
   }
 
-  return ev;
+  return compactCalendarEventForAi(ev);
 }
 
 export async function updateEventAction(args = {}) {
@@ -1053,6 +1065,9 @@ export async function updateEventAction(args = {}) {
   const ev = putCalendarEvent({
     ...existing,
     ...(args.patch || {}),
+    organizer: existing.organizer,
+    attendees: existing.attendees,
+    rsvpKey: existing.rsvpKey,
     id,
   });
 
@@ -1060,7 +1075,7 @@ export async function updateEventAction(args = {}) {
     throw new Error('Could not update event');
   }
 
-  return ev;
+  return compactCalendarEventForAi(ev);
 }
 
 export async function updateEventAppearanceAction(args = {}) {

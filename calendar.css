@@ -4495,3 +4495,41 @@
   color: var(--text-dim);
   font-size: 12px;
 }
+
+/* Participants, invitation manager and standalone RSVP page */
+[data-participant-editor]:empty { display: none; }
+[data-participant-editor] .yanta-cal-participants { background: transparent; padding: 10px 12px; }
+[data-participant-editor] .yanta-cal-participants-head {
+  justify-content: space-between; align-items: center; flex-wrap: wrap;
+}
+[data-participant-editor] .yanta-cal-participants-head strong,
+.cal-reply, .cal-invite-options form { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+[data-participant-editor] .yanta-cal-participant { grid-template-columns: 8px minmax(0, 1fr) auto auto; }
+[data-participant-editor] .yanta-cal-participant-name small { display: block; white-space: normal; overflow-wrap: anywhere; }
+.cal-invite-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-block: 12px; }
+.cal-invite-options form input { flex: 1 1 180px; }
+.cal-invite-options small { color: var(--text-dim); line-height: 1.5; display: block; }
+.cal-invite-options section { padding-top: 12px; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.cal-reply { margin-top: 8px; }
+.cal-reply [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.cal-reply .text-input { width: auto; }
+body.cal-guest-page { display: block; overflow: auto; height: 100dvh; padding: 6vh 16px; }
+.cal-guest { margin-inline: auto; max-width: 520px; padding: clamp(16px,5vw,36px); border-radius: 20px;
+  background: var(--bg-elev); border: 1px solid var(--border); overflow-wrap: anywhere; }
+.cal-guest > strong { color: var(--accent); letter-spacing: .15em; }
+.cal-guest h1 { margin-block: 18px; font-size: 26px; }
+.cal-guest p { white-space: pre-wrap; margin-block: 12px; }
+.cal-guest label { display: grid; gap: 6px; }
+.cal-guest form { border-block: 1px solid var(--border); padding-block: 16px; }
+.cal-guest a { color: var(--accent); }
+.yanta-calendar-event-card .yanta-calendar-event-body { min-height: 0; overflow-y: auto; }
+.yanta-calendar-event-card .yanta-calendar-event-actions { flex-shrink: 0; }
+@media (max-width: 600px) {
+  .yanta-calendar-event-card .yanta-calendar-event-actions.compress-actions { gap: 6px; padding-inline: 10px; flex-wrap: wrap; }
+  .yanta-calendar-event-actions .btn { padding-inline: 9px; }
+}
+.yanta-calendar-event-card [data-conflict] { color: var(--text-dim); padding: 6px 0; font-weight: 600; }
+.yanta-cal-participants > small { display: block; color: var(--text-dim); margin-bottom: 6px; }
+@media (min-width: 390px) and (max-width: 760px) {
+  .yanta-calendar-event-actions [data-action="export"] span { display: inline; }
+}

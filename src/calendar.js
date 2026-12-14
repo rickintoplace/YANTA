@@ -1,3 +1,6 @@
+import { defaultOrganizer } from './calendar-participation.js';
+import { mountParticipants } from './calendar-participant-editor.js';
+import { setupInvites } from './calendar-invites.js';
 // ============================================================
 // YANTA — FullCalendar integration
 //
@@ -156,6 +159,7 @@ import {
   hasRecurrence,
   normalizeRecurrence,
   expandRecurringEvent,
+  makeOccurrenceFromMaster,
   parseOccurrenceId,
   occurrenceId,
   addOccurrenceException,
@@ -204,6 +208,7 @@ import {
 } from './dialogs.js';
 
 import {
+  swapOverlay,
   pushOverlayState,
   closeTopOverlay,
   registerOverlayRoute,
@@ -7053,6 +7058,7 @@ export function sanitizeCalendarEvent(raw) {
       copy; `startTzid` keeps the sender's zone so the event can be shown
       in its original time as well as the reader's.
     */
+    rsvpKey: typeof raw.rsvpKey === 'string' && /^[a-zA-Z0-9_-]{43}$/.test(raw.rsvpKey) ? raw.rsvpKey : undefined,
     organizer: normalizeCalendarParticipant(raw.organizer) || undefined,
     attendees: normalizeCalendarAttendees(raw.attendees),
     sequence: Number.isFinite(Number(raw.sequence)) ? Number(raw.sequence) : undefined,
@@ -8001,6 +8007,7 @@ export function createCalendarEventsFromDrafts(drafts = []) {
     for (const draft of drafts) {
       const ev = putCalendarEvent({
         title: draft.title || 'Untitled event',
+        organizer: defaultOrganizer(ownUserName),
         // All-day drafts already start at local midnight, like the editor's.
         start: draft.start,
         end: draft.end || null,
@@ -8508,7 +8515,7 @@ function wholeSeriesPatchFromOccurrencePatch(master, occurrenceRaw, patch) {
   return next;
 }
 
-async function saveRecurringOccurrencePatch(occurrenceRaw, patch) {
+async function saveRecurringOccurrencePatch(occurrenceRaw, patch, beforeCommit) {
   const masterId = occurrenceRaw.recurrenceMasterId;
   const occurrenceKey = occurrenceRaw.occurrenceKey;
   const master = state.calendarEvents.get(masterId);
@@ -8526,6 +8533,8 @@ async function saveRecurringOccurrencePatch(occurrenceRaw, patch) {
   if (!scope || scope === 'cancel') {
     return null;
   }
+
+  await beforeCommit?.();
 
   if (scope === 'one') {
     return putCalendarEvent(
@@ -10753,71 +10762,6 @@ function openCalendarImportPicker() {
   input.click();
 }
 
-const PARTICIPANT_STATUS_LABEL = {
-  get accepted() { return i18n('calendar.participants.status.accepted'); },
-  get declined() { return i18n('calendar.participants.status.declined'); },
-  get tentative() { return i18n('calendar.participants.status.tentative'); },
-  get delegated() { return i18n('calendar.participants.status.delegated'); },
-  get pending() { return i18n('calendar.participants.status.pending'); },
-};
-
-/*
-  Who was invited and who has answered.
-
-  This is the half of an invitation that made YANTA look like it had simply
-  lost information: ORGANIZER and ATTENDEE were parsed away, so an
-  invitation arrived as a bare appointment. Read-only for now — answering
-  needs a way to send the reply back, which is a transport question, not a
-  rendering one.
-*/
-function participantsHtml(ev) {
-  const attendees = Array.isArray(ev?.attendees) ? ev.attendees : [];
-  const organizer = ev?.organizer || null;
-
-  if (!organizer && !attendees.length) return '';
-
-  const counts = attendees.reduce((acc, a) => {
-    const key = a.status || 'pending';
-    acc[key] = (acc[key] || 0) + 1;
-    return acc;
-  }, {});
-
-  const summary = ['accepted', 'declined', 'tentative', 'pending']
-    .filter((k) => counts[k])
-    .map((k) => i18n(`calendar.participants.count.${k}`, { count: counts[k] }))
-    .join(' · ');
-
-  const row = (person, isOrganizer) => `
-    <li class="yanta-cal-participant" data-status="${escapeAttr(person.status || 'pending')}">
-      <span class="yanta-cal-participant-dot" aria-hidden="true"></span>
-      <span class="yanta-cal-participant-name">
-        ${escapeHtml(person.name || person.email || person.uri || '')}
-        ${isOrganizer ? `<em>${escapeHtml(i18n('calendar.participants.organizer'))}</em>` : ''}
-      </span>
-      <span class="yanta-cal-participant-status">
-        ${escapeHtml(
-          isOrganizer && person.status === 'pending'
-            ? ''
-            : PARTICIPANT_STATUS_LABEL[person.status] || ''
-        )}
-      </span>
-    </li>`;
-
-  const rows = [
-    organizer ? row(organizer, true) : '',
-    ...attendees.map((a) => row(a, false)),
-  ].join('');
-
-  return `
-    <div class="yanta-cal-participants">
-      <div class="yanta-cal-participants-head">
-        <strong>${escapeHtml(i18n('calendar.participants.title'))}</strong>
-        ${summary ? `<small>${escapeHtml(summary)}</small>` : ''}
-      </div>
-      <ul>${rows}</ul>
-    </div>`;
-}
-
 /*
   Find the stored event an incoming iTIP message refers to. Matching is by
   UID, which is what the standard guarantees to be stable across the
@@ -12181,7 +12125,7 @@ function closeEventExportMenu() {
   eventExportMenu = null;
 
   document.removeEventListener('click', onEventExportMenuOutsideClick, true);
-  document.removeEventListener('keydown', onEventExportMenuKeydown, true);
+  window.removeEventListener('keydown', onEventExportMenuKeydown, true);
 }
 
 function onEventExportMenuOutsideClick(e) {
@@ -12276,6 +12220,7 @@ function openEventExportMenu(anchor, ev) {
 
   document.body.append(menu);
   eventExportMenu = menu;
+  window.addEventListener('keydown', onEventExportMenuKeydown, true);
 
   // Anchored under the button; flips above when the footer sits too low.
   const r = anchor.getBoundingClientRect();
@@ -12293,8 +12238,7 @@ function openEventExportMenu(anchor, ev) {
   menu.style.top = `${Math.max(margin, Math.round(top))}px`;
 
   setTimeout(() => {
-    document.addEventListener('click', onEventExportMenuOutsideClick, true);
-    document.addEventListener('keydown', onEventExportMenuKeydown, true);
+    if (eventExportMenu === menu) document.addEventListener('click', onEventExportMenuOutsideClick, true);
   }, 0);
 }
 
@@ -12812,6 +12756,7 @@ function openEventEditor(input = {}) {
       them — and the UID with them — the next time the event was saved.
     */
     externalUid: sourceForEditor?.externalUid || input.externalUid || '',
+    rsvpKey: sourceForEditor?.rsvpKey,
     organizer: sourceForEditor?.organizer || input.organizer || undefined,
     attendees: sourceForEditor?.attendees || input.attendees || [],
     sequence: sourceForEditor?.sequence ?? input.sequence,
@@ -12877,9 +12822,10 @@ function openEventEditor(input = {}) {
       ? linkedNoteMetaForId(linkedNoteId)
       : null;
 
-    const host = modal.querySelector('[data-note-section]');    if (!host) return;
+    const host = modal.querySelector('[data-note-section]');
+    if (!host) return;
 
-    const creating = !editingExisting && !markdownRef;
+    const canCreateNote = !markdownRef;
 
     host.innerHTML = `
       <div class="yanta-calendar-note-link-head">
@@ -12899,10 +12845,10 @@ function openEventEditor(input = {}) {
               <button class="btn" data-action="unlink-note">${lucide('unlink', 14)} ${escapeHtml(i18n('calendar.link.unlink'))}</button>
             </div>
           `
-          : creating
+          : canCreateNote
             ? `
               <label class="switch yanta-calendar-switch" style="margin-bottom:8px">
-                <input type="checkbox" data-field="createNote" checked />
+                <input type="checkbox" data-field="createNote" />
                 <span>${escapeHtml(i18n('calendar.editor.createNote'))}</span>
               </label>
 
@@ -12916,7 +12862,6 @@ function openEventEditor(input = {}) {
               </div>
 
               <div class="compress-actions" style="justify-content:flex-start">
-                <button class="btn primary" data-action="add-note">${lucide('calendar-plus', 14)} ${escapeHtml(i18n('calendar.editor.addToNotes'))}</button>
                 <button class="btn" data-action="link-existing-note">${lucide('link', 14)} ${escapeHtml(i18n('calendar.editor.linkExisting'))}</button>
               </div>
             `
@@ -12987,36 +12932,7 @@ function openEventEditor(input = {}) {
 
       modal.querySelector('[data-field="noteId"]').value = '';
 
-      if (editingExisting && existing) {
-        const patch = readPatchFromModal();
-        const saved = putCalendarEvent(patch);
-
-        if (saved) {
-          toast(i18n('calendar.link.unlinked'), 'success');
-        }
-      }
-
       renderNoteSection();
-    });
-
-    host.querySelector('[data-action="add-note"]')?.addEventListener('click', async () => {
-      if (!existing) return;
-
-      const patch = readPatchFromModal();
-      if (!validatePatch(patch)) return;
-
-      const noteId = await createLinkedNoteForEvent(patch);
-
-      const saved = putCalendarEvent({
-        ...patch,
-        noteId,
-      });
-
-      closeEventModal();
-
-      if (saved) {
-        toast(i18n('calendar.editor.noteCreated'), 'success');
-      }
     });
 
     host.querySelector('[data-action="open-note"]')?.addEventListener('click', async () => {
@@ -13112,16 +13028,12 @@ function openEventEditor(input = {}) {
               <div class="yanta-calendar-date-preview" data-date-preview="end"></div>
             </div>
           </div>
+          <div class="yanta-calendar-date-preview" data-conflict hidden></div>
         </section>
 
         <label class="yanta-calendar-field-with-icon">
           <span class="yanta-calendar-field-label">${lucide('map-pin', 13)} ${escapeHtml(i18n('calendar.editor.location'))}</span>
           <input class="text-input" data-field="location" value="${escapeAttr(ev.location || '')}" placeholder="${escapeAttr(i18n('calendar.editor.locationPlaceholder'))}" autocomplete="off" spellcheck="false" />
-        </label>
-
-        <label class="yanta-calendar-field-with-icon">
-          <span class="yanta-calendar-field-label">${lucide('align-left', 13)} ${escapeHtml(i18n('calendar.editor.description'))}</span>
-          <textarea class="text-input" data-field="description" rows="3" placeholder="${escapeAttr(i18n('calendar.editor.descriptionPlaceholder'))}">${escapeHtml(ev.description || '')}</textarea>
         </label>
 
         <label class="yanta-calendar-field-with-icon">
@@ -13141,7 +13053,12 @@ function openEventEditor(input = {}) {
 
         <div class="yanta-calendar-shared-banner" data-shared-banner hidden></div>
 
-        ${participantsHtml(ev)}
+        <div data-participant-editor></div>
+
+        <label class="yanta-calendar-field-with-icon">
+          <span class="yanta-calendar-field-label">${lucide('align-left', 13)} ${escapeHtml(i18n('calendar.editor.description'))}</span>
+          <textarea class="text-input" data-field="description" rows="2" placeholder="${escapeAttr(i18n('calendar.editor.descriptionPlaceholder'))}">${escapeHtml(ev.description || '')}</textarea>
+        </label>
 
         ${recurrenceEditorHtml(ev)}
 
@@ -13158,7 +13075,7 @@ function openEventEditor(input = {}) {
       <footer class="compress-actions yanta-calendar-event-actions">
         ${editingExisting ? `<button class="btn danger" data-action="delete" title="${escapeAttr(i18n('calendar.editor.deleteEvent'))}">${lucide('trash', 14)}<span>${escapeHtml(i18n('common.delete'))}</span></button>` : ''}
         <span class="grow"></span>
-        <button class="btn" data-action="export" title="${escapeAttr(i18n('calendar.editor.exportHint'))}">
+        <button class="btn" data-action="export" aria-label="${escapeAttr(i18n('calendar.editor.export'))}" title="${escapeAttr(i18n('calendar.editor.exportHint'))}">
           ${lucide('calendar-arrow-down', 14)}<span>${escapeHtml(i18n('calendar.editor.export'))}</span> ${lucide('chevron-down', 12)}
         </button>
         <button class="btn" data-cal-close>${escapeHtml(i18n('common.cancel'))}</button>
@@ -13236,6 +13153,11 @@ function openEventEditor(input = {}) {
   */
   const sharedBanner = modal.querySelector('[data-shared-banner]');
   const categorySelect = modal.querySelector('[data-field="categoryId"]');
+
+  const participantEditor = markdownRef ? null : mountParticipants(
+    modal.querySelector('[data-participant-editor]'), ev,
+    { category: categorySelect, creating: !editingExisting, suggested: input.suggestedAttendees }
+  );
 
   const updateSharedBanner = () => {
     if (!sharedBanner || !categorySelect) return;
@@ -13365,7 +13287,11 @@ function openEventEditor(input = {}) {
     });
   });
 
-  let endTouched = !!endField.value.trim();
+  // A prefilled end is not a manual edit. Keep the chosen duration
+  // until the user explicitly sets a different end.
+  let endTouched = false;
+  const originalMinutes = ev.end && !ev.allDay
+    ? Math.round((Date.parse(ev.end) - Date.parse(ev.start)) / 60000) : 0;
 
   /*
     Set further down by setupRemindersEditor(). The All-day handler is
@@ -13374,6 +13300,7 @@ function openEventEditor(input = {}) {
   */
   let remindersEditor = null;
 
+  let conflictTimer;
   const updateDatePreviews = () => {
     const allDay = !!allDayInput?.checked;
 
@@ -13413,6 +13340,33 @@ function openEventEditor(input = {}) {
       allDay,
     });
 
+    const warning = modal.querySelector('[data-conflict]');
+    clearTimeout(conflictTimer);
+    warning.hidden = true;
+    if (!allDay && startIso && endIso && rangeValidation.ok && endPreview) {
+      // Debounce the overlap check while the user types date segments.
+      conflictTimer = setTimeout(() => {
+        if (!warning.isConnected || modal.hidden) return;
+        const start = Date.parse(startIso);
+        const end = Date.parse(endIso);
+        const conflict = [...state.calendarEvents.values()].find(other => {
+          if (other.allDay || other.status === 'cancelled' || other.id === (ev.recurrenceMasterId || ev.id)) return false;
+          if (state.calendarCategories.get(other.categoryId)?.visible === false) return false;
+          const entries = hasRecurrence(other) ? expandRecurringEvent(other, new Date(start), new Date(end)) : [other];
+          return entries.some(o => o.status !== 'cancelled' && Date.parse(o.start) < end &&
+            (o.end ? Date.parse(o.end) : Date.parse(o.start) + 1800000) > start);
+        });
+        if (conflict) {
+          warning.hidden = false;
+          warning.textContent = i18n('invite.conflict', { title: conflict.title });
+        }
+      }, 180);
+      const minutes = Math.round((Date.parse(endIso) - Date.parse(startIso)) / 60000);
+      endPreview.textContent += ' · ' + new Intl.NumberFormat(getLocale(), {
+        style: 'unit', unit: 'minute', unitDisplay: 'short',
+      }).format(minutes);
+    }
+
     const endHasValue = !!endField.value.trim();
     const startInvalid = !!startField.value && !startIso;
     const endInvalid = endHasValue && (!endIso || !rangeValidation.ok);
@@ -13433,7 +13387,7 @@ function openEventEditor(input = {}) {
     const startIso = parseCalendarEditorInput(startField.value, false);
     if (!startIso) return;
 
-    const endIso = addMinutesIso(startIso, 30);
+    const endIso = addMinutesIso(startIso, originalMinutes > 0 ? originalMinutes : 30);
     if (!endIso) return;
 
     endField.value = calendarEditorInputValue(endIso, false);
@@ -13519,6 +13473,7 @@ function openEventEditor(input = {}) {
 
     return {
       ...ev,
+      ...participantEditor?.patch(),
       title: modal.querySelector('[data-field="title"]').value.trim() || 'Untitled event',
       categoryId: modal.querySelector('[data-field="categoryId"]').value || DEFAULT_CATEGORY_ID,
 
@@ -13706,32 +13661,39 @@ function openEventEditor(input = {}) {
     openEventExportMenu(e.currentTarget, patch);
   });
 
-  modal.querySelector('[data-action="save"]')?.addEventListener('click', async () => {
+  const saveButton = modal.querySelector('[data-action="save"]');
+  const saveDraft = async () => {
     const patch = readPatchFromModal();
     if (!validatePatch(patch)) return;
 
     perspectiveHint?.saved();
 
-    if (isRecurringOccurrence && !markdownRef) {
+    const finish = saved => {
+      if (participantEditor?.inviteAfterSave()) {
+        swapOverlay('calendar-invites', {
+          from: closeEventModal,
+          to: () => participantEditor.openInvites(saved),
+        });
+      } else {
+        closeEventModal();
+      }
+    };
+    const prepare = async () => {
+      if (!patch.noteId && modal.querySelector('[data-field="createNote"]')?.checked) {
+        patch.noteId = await createLinkedNoteForEvent(patch);
+      }
       await applyCalendarEventAppearanceSideEffects(patch);
+    };
 
-      const saved = await saveRecurringOccurrencePatch(ev, patch);
-
-      closeEventModal();
+    if (isRecurringOccurrence && !markdownRef) {
+      const saved = await saveRecurringOccurrencePatch(ev, patch, prepare);
 
       if (saved) {
+        finish(saved);
         toast(i18n('calendar.toast.seriesUpdated'), 'success');
       }
 
       return;
-    }
-
-    if (!editingExisting && !markdownRef) {
-      const createNote = !!modal.querySelector('[data-field="createNote"]')?.checked;
-
-      if (!patch.noteId && createNote) {
-        patch.noteId = await createLinkedNoteForEvent(patch);
-      }
     }
 
     if (markdownRef) {
@@ -13775,7 +13737,7 @@ function openEventEditor(input = {}) {
       if (!ok) return;
     }
 
-    await applyCalendarEventAppearanceSideEffects(patch);
+    await prepare();
 
     const groupPlan = groupEditor?.plan(patch.categoryId) || null;
     for (const id of groupPlan?.remove || []) deleteCalendarEvent(id);
@@ -13783,10 +13745,18 @@ function openEventEditor(input = {}) {
     const saved = putCalendarEvent(patch);
     if (saved && groupPlan) saveCalendarGroup(saved, groupPlan);
 
-    closeEventModal();
-
     if (saved) {
+      finish(saved);
       toast(i18n('calendar.toast.saved'), 'success');
+    }
+  };
+  saveButton.addEventListener('click', async () => {
+    if (saveButton.disabled) return;
+    saveButton.disabled = true;
+    try {
+      await saveDraft();
+    } finally {
+      saveButton.disabled = false;
     }
   });
 
@@ -14901,7 +14871,9 @@ export function openCalendarEvent(eventId, {
     } catch {}
 
     requestAnimationFrame(() => {
+      const date = occurrence.isOccurrence ? new Date(occurrence.occurrenceKey) : null;
       openEventEditor({
+        ...(date && Number.isFinite(date.getTime()) ? makeOccurrenceFromMaster(ev, date) : {}),
         id,
         _fromHistory: !push,
       });
@@ -14965,6 +14937,7 @@ export function setupCalendarVaultBridge() {
   if (calendarVaultBridgeInstalled) return;
 
   calendarVaultBridgeInstalled = true;
+  setupInvites(openCalendarEvent);
 
   // Personal overlays (shared-calendar colors, default reminders) are
   // needed synchronously by render paths — hydrate the cache early.

@@ -1,3 +1,4 @@
+import { calendarInvites } from "./calendar-invites.js";
 import { SignalRelay, RELAY_PATH, RELAY_STATS_PATH, handleRelayRequest } from "./signal-relay.js";
 import { handleRecipeExtract } from "./recipe-extract.js";
 
@@ -2412,6 +2413,7 @@ async function rateLimit(env, key, limit, windowMs) {
   free-tier spend counter is read for the current day only.
 */
 async function pruneRateLimits(env) {
+  await env.DB.prepare("DELETE FROM calendar_invites WHERE expires <= ?").bind(now()).run();
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_rate_limits_window ON rate_limits(window_start)`).run();
   await env.DB.prepare(`DELETE FROM rate_limits WHERE window_start < ?`).bind(now() - 3 * 24 * 60 * 60 * 1000).run();
 }
@@ -11640,6 +11642,9 @@ async function route(req, env) {
       return handleYoutubeChannelVideos(env, req, url, headers);
     }
 
+    if (url.pathname.startsWith("/api/calendar-invites/")) {
+      return await calendarInvites(env, req, url, headers, { json, requireUser, resolveSpaceAccess, requireSpaceRole, rateLimit });
+    }
     // Owner Public Share APIs
     if (url.pathname === "/api/public-shares" && req.method === "GET") {
       return handleListPublicShares(env, req, headers);

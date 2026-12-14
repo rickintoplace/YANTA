@@ -11,6 +11,7 @@
   and a template that hands you an expired invitation is worse than none.
 */
 
+import { defaultOrganizer } from '../calendar-participation.js';
 import { putCalendarEvent } from '../calendar.js';
 
 /**
@@ -34,6 +35,7 @@ export async function createCalendarEventFromTemplate(spec, noteId) {
 
   try {
     return putCalendarEvent({
+      organizer: defaultOrganizer(),
       title: spec.title || 'Untitled event',
       start: start.toISOString(),
       end: end.toISOString(),

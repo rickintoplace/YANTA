@@ -1,3 +1,4 @@
+import { mountParticipants } from './calendar-participant-editor.js';
 // ============================================================
 // YANTA — a look at a subscribed entry
 //
@@ -63,9 +64,13 @@ export function openCalendarPeek(ev, anchor, { onCopy } = {}) {
     ${ev.location ? `<p class="ypk-line">${lucide('map-pin', 14)}<span>${escapeHtml(ev.location)}</span></p>` : ''}
     ${ev.description ? `<p class="ypk-desc">${linkify(ev.description.slice(0, 1200))}</p>` : ''}
     ${author ? `<p class="ypk-line ypk-author">${lucide('user-pen', 14)}<span>${escapeHtml(t('calendar.author.addedBy', { name: author.name }))}</span></p>` : ''}
+    <div data-participant-editor></div>
     <p class="ypk-cal"><span class="ypk-dot" style="background:${escapeAttr(cat?.color || 'var(--accent)')}"></span>${escapeHtml(cat?.name || '')}${cat?.spaceId && !cat?.source ? ` · ${escapeHtml(t('peek.viewOnly'))}` : ''}</p>
     ${onCopy ? `<button type="button" class="ys-link ypk-copy" data-copy>${lucide('calendar-plus', 14)}<span>${escapeHtml(t('peek.copy'))}</span></button>` : ''}`;
 
+  if (ev.organizer || ev.attendees?.length) {
+    mountParticipants(peek.body.querySelector('[data-participant-editor]'), ev, { readOnly: true });
+  }
   peek.body.addEventListener('click', (e) => {
     if (!e.target.closest('[data-copy]')) return;
     // The editor opens once the peek's history entry is gone.

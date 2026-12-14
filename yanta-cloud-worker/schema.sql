@@ -626,3 +626,19 @@ CREATE TABLE IF NOT EXISTS ai_reports (
   status TEXT NOT NULL DEFAULT 'received',
   created_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS calendar_invites (
+  id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  payload TEXT NOT NULL, personal INTEGER NOT NULL, expires INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS calendar_guest_answers (
+  invite TEXT NOT NULL REFERENCES calendar_invites(id) ON DELETE CASCADE,
+  actor TEXT NOT NULL, payload TEXT NOT NULL, updated INTEGER NOT NULL,
+  PRIMARY KEY(invite,actor)
+);
+CREATE TABLE IF NOT EXISTS calendar_responses (
+  scope TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  channel TEXT NOT NULL, actor TEXT NOT NULL, payload TEXT NOT NULL, updated INTEGER NOT NULL,
+  PRIMARY KEY(scope,channel,actor)
+);
+CREATE INDEX IF NOT EXISTS calendar_response_changes ON calendar_responses(scope,updated);

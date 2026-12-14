@@ -21,7 +21,7 @@ export const STARTER_ROUTINES = [
     markdown: `---
 name: morning-brief
 description: A short weekday overview before the day starts
-version: 1.1.0
+version: 1.2.0
 metadata:
   yanta:
     category: pulse
@@ -43,7 +43,7 @@ Give the user a calm, honest picture of the day in the time it takes to drink th
 
 ## Procedure
 
-1. Call \`search_events\` with range "today" to get the day's calendar.
+1. Call \`search_events\` with range "today" to get the day's calendar. For meetings, mention key confirmed attendees by name when helpful. Distinguish the organizer, pending replies, tentative responses and declines. Never infer attendance from calendar access.
 2. Call \`rss_search_items\` with unreadOnly=true, limit 20, to see what arrived overnight.
 3. Find what changes how the day should go: the first appointment, overlaps, a tight gap, a deadline, a free afternoon worth protecting.
 4. From the feeds take at most two items, and only ones that need attention today (a security issue, a disruption, something the user's notes show they follow). General news belongs in the feed digest, not here.
@@ -141,7 +141,7 @@ Turn a stream of unread articles into one thing worth reading, so the feed never
   one the user changed is left alone.
 */
 const FORMER_STARTERS = {
-  'morning-brief': new Set(['im1wru']),
+  'morning-brief': new Set(['im1wru', '1j0n8e']),
   'loose-ends': new Set(['85we1g']),
   'feed-digest': new Set(['18v85m']),
 };

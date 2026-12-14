@@ -466,16 +466,24 @@ async function sha256Hex(text) {
  * they are aliases or where an e-mail hashes to a member's e-mail hash;
  * the anonymous label is never a person.
  */
-export async function spaceParticipants(spaceId) {
+export async function spaceParticipants(spaceId, { membersOnly = false } = {}) {
   const doc = docFor(spaceId);
   if (!doc) return [];
 
-  return foldParticipants({
-    roster: new Map(rosterMap(doc).entries()),
+  const roster = new Map(rosterMap(doc).entries());
+  const people = await foldParticipants({
+    roster,
     profiles: new Map(profilesMap(doc).entries()),
     activity: [...activityMap(doc).values()],
     me: peekOwnIdentity(),
   });
+  // Profiles and activity outlive membership. Only the current roster
+  // grants access to an invitation sent through this calendar.
+  if (!membersOnly) return people;
+  return people.filter(p => p.ids.some(id => roster.has(id))).map(p => ({
+    ...p,
+    ids: [...new Set(p.ids.flatMap(id => [id, ...(roster.get(id)?.aliases || [])]))],
+  }));
 }
 
 /** Pure core of spaceParticipants (tested with real space data). */

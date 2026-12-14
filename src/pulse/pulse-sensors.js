@@ -1,3 +1,4 @@
+import { latestResponse, participationForAi } from '../calendar-participation.js';
 // ============================================================
 // YANTA Pulse — sensors
 //
@@ -59,7 +60,9 @@ async function eventLineMaker() {
   try {
     const { eventAuthorIfOther } = await import('../spaces/event-author.js');
     return (ev) => {
-      const title = ev.title || 'Event';
+      const roster = participationForAi(ev).attendees || [];
+      const names = roster.map(p => `${p.name} (${p.status})`).join(', ');
+      const title = (ev.title || 'Event') + (names ? ' · ' + names : '');
       const author = eventAuthorIfOther(ev);
       return author ? `${title} (added by ${author.name} in a shared calendar)` : title;
     };
@@ -95,7 +98,7 @@ async function calendarSoonSensor(since, now) {
 
 async function calendarChangedSensor(since) {
   const changed = [...state.calendarEvents.values()]
-    .filter((ev) => Number(ev.updated || 0) > since && !isEventHiddenFromAi(ev));
+    .filter((ev) => Math.max(Number(ev.updated || 0), latestResponse(ev)) > since && !isEventHiddenFromAi(ev));
 
   if (!changed.length) return null;
 

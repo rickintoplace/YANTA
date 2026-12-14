@@ -1114,6 +1114,7 @@ export const TOOL_REGISTRY = [
       '- For general near-future agenda, pass range="upcoming".',
       '- For exact ranges, pass ISO start and end.',
       '',
+      'Search by participant name as well as title. Use organizer and attendees when present. Only accepted means confirmed. Pending, tentative and declined are distinct. Guest names may be unverified.',
       'The tool returns stored calendar events and, by default, Markdown-derived events from notes.',
       '',
       'Times:',
@@ -1133,7 +1134,7 @@ export const TOOL_REGISTRY = [
       properties: {
         query: {
           type: 'string',
-          description: 'Optional text query for title, description, location, tags or linked note id.',
+          description: 'Optional text query for participant name, title, description, location, tags or linked note id.',
         },
         limit: {
           type: 'number',
@@ -1178,6 +1179,7 @@ export const TOOL_REGISTRY = [
     risk: 'write',
     description: [
       'Create a calendar event.',
+      'For invitations pass attendeeNames. This opens a draft for review in the editor. The user must save it. Never claim an invitation was sent.',
       'Dates are ISO strings in the user\'s local time: prefer an explicit offset ("2026-08-10T16:30:00+02:00"); a datetime without one is read as local time. Never pass a UTC "Z" time unless the user gave you one.',
       'For allDay, pass plain dates ("2026-08-10"), with end as the last day the event covers (inclusive). Omit end for a single day.',
     ].join('\n'),
@@ -1185,6 +1187,7 @@ export const TOOL_REGISTRY = [
       type: 'object',
       properties: {
         title: { type: 'string' },
+        attendeeNames: { type: 'array', items: { type: 'string' }, description: 'Names to select from the shared calendar for user review.' },
         start: { type: 'string' },
         end: { type: ['string', 'null'] },
         allDay: { type: 'boolean' },

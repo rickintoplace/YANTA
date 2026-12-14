@@ -5029,7 +5029,9 @@ function rebuildScrollMaps(sync) {
 
 const normalizedPath = location.pathname.replace(/\/+$/, '') || '/';
 
-const isStandalonePage =
+const inviteId = new URLSearchParams(location.search).get('invite');
+const isGuestInvite = /^[a-zA-Z0-9_-]{43}$/.test(inviteId || '');
+const isStandalonePage = isGuestInvite ||
   SITE_PAGE_PATHS.has(normalizedPath) ||
   location.pathname.startsWith('/share/') ||
   location.pathname.startsWith('/present');
@@ -5040,7 +5042,10 @@ if (isStandalonePage) {
   bootDone();
 }
 
-if (SITE_PAGE_PATHS.has(normalizedPath)) {
+if (isGuestInvite) {
+  Promise.all([initI18n(), import('./calendar-guest.js')])
+    .then(([, m]) => m.mountGuest(inviteId));
+} else if (SITE_PAGE_PATHS.has(normalizedPath)) {
   /*
     Standalone site pages never reach the app boot, so they have to load the
     catalogue themselves — otherwise t() renders raw keys. Both happen in

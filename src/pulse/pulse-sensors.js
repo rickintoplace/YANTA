@@ -60,7 +60,8 @@ async function eventLineMaker() {
   try {
     const { eventAuthorIfOther } = await import('../spaces/event-author.js');
     return (ev) => {
-      const roster = participationForAi(ev).attendees || [];
+      const { attendees = [], organizer } = participationForAi(ev);
+      const roster = organizer ? [organizer, ...attendees] : attendees;
       const names = roster.map(p => `${p.name} (${p.status})`).join(', ');
       const title = (ev.title || 'Event') + (names ? ' · ' + names : '');
       const author = eventAuthorIfOther(ev);
@@ -77,7 +78,7 @@ async function calendarSoonSensor(since, now) {
 
   for (const ev of state.calendarEvents.values()) {
     const start = eventStartMs(ev);
-    if (isEventHiddenFromAi(ev)) continue;
+    if (ev.status === 'cancelled' || ev.mailStatus === 'declined' || isEventHiddenFromAi(ev)) continue;
 
     if (start > now && start <= now + CALENDAR_SOON_MS) {
       upcoming.push({ id: ev.id, title: line(ev), start });

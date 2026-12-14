@@ -8,7 +8,24 @@ import aiContext from './ai/context.fr.js';
 import greeting from './greeting/greeting.fr.js';
 export default {
   invite: {
-    search: "Rechercher une personne",
+    loading: "Chargement des contacts YANTA…",
+    search: "Nom, @identifiant ou e-mail connu",
+    members: "Dans cet agenda",
+    spaces: "Espaces partagés",
+    chats: "Messages directs",
+    recent: "Autres contacts",
+    waiting: "Envoi après ouverture de YANTA par le destinataire et votre reconnexion.",
+    lookup: "Rechercher sur YANTA",
+    notFound: "Aucun compte YANTA correspondant",
+    cancelled: "Événement annulé",
+    archive: "Archiver",
+    calendar: "Agenda",
+    accepted: "Accepter",
+    tentative: "Peut-être",
+    declined: "Refuser",
+    shares: "Partages",
+    view: "Ouvrir",
+    everything: "Tout",
     conflict: "Chevauche « {title} »",
     unmatched: "Aucune correspondance unique",
     me: "Vous",
@@ -2447,7 +2464,7 @@ export default {
   },
 
   pulse: {
-    inboxTitle: 'Pulse',
+    inboxTitle: 'Boîte de réception',
     untitledResult: 'Résultat Pulse',
     unknownRoutine: 'Routine inconnue',
     dismiss: 'Masquer',

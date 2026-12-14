@@ -1,3 +1,4 @@
+import { mergeMail, queueMail } from './calendar-mail.js';
 import { defaultOrganizer } from './calendar-participation.js';
 import { mountParticipants } from './calendar-participant-editor.js';
 import { setupInvites } from './calendar-invites.js';
@@ -7437,6 +7438,7 @@ export function hydrateCalendarStateFromVault({
   }
 
   mergeMountedCalendarSpaces();
+  mergeMail(sanitizeCalendarEvent);
 
   calendarHydrated = true;
 
@@ -8035,6 +8037,7 @@ export function createCalendarEventsFromDrafts(drafts = []) {
  */
 export function putCalendarEvent(patch, { propagate = true } = {}) {
   const before = patch?.id ? state.calendarEvents.get(patch.id) : null;
+  if (before?.mailOnly) return null;
   const beforeCopy = before ? safeJsonClone(before) : null;
   const saved = putSingleCalendarEvent(patch);
 
@@ -8219,6 +8222,7 @@ export function deleteCalendarEvent(eventId) {
   if (!id) return;
 
   const existing = state.calendarEvents.get(id);
+  if (existing?.mailOnly) return;
   const oldNoteId = existing?.noteId || null;
 
   if (mountedSpaceEventProviderForCategory(existing?.categoryId || '')) {
@@ -8685,11 +8689,12 @@ function fullCalendarEventFromYanta(ev) {
     borderColor: colors.border,
     textColor: colors.text,
 
-    editable: !calendarMobile(),
-    startEditable: !calendarMobile(),
-    durationEditable: !calendarMobile(),
+    editable: !ev.mailOnly && !calendarMobile(),
+    startEditable: !ev.mailOnly && !calendarMobile(),
+    durationEditable: !ev.mailOnly && !calendarMobile(),
 
     classNames: [
+      ev.mailStatus ? 'cal-invite-' + (ev.status === 'cancelled' ? 'cancelled' : ev.mailStatus) : '',
       isOccurrence ? 'yanta-cal-recurring-occurrence' : '',
       isRecurringMaster ? 'yanta-cal-recurring-master' : '',
       categoryIsSharedAnyRole(ev.categoryId) ? 'yanta-cal-shared-event' : '',
@@ -9761,7 +9766,7 @@ function buildFullCalendarEventsForRange(start, end) {
     const cat = categoryForEvent(ev);
 
     if (cat.visible === false) continue;
-    if (ev.status === 'cancelled') continue;
+    if (ev.mailStatus === 'declined' || (ev.status === 'cancelled' && !ev.mailStatus)) continue;
     // One entry for an event in several calendars.
     if (groupPlan.hidden.has(ev.id)) continue;
     // Drawn as the cycle layer on the days, not as entries.
@@ -9933,7 +9938,7 @@ export function expandedCalendarRawEventsForRange(start, end, {
     const groupPlan = groupDisplayPlan((ev) => ev.status !== 'cancelled');
 
     for (const ev of state.calendarEvents.values()) {
-      if (ev.status === 'cancelled') continue;
+      if (ev.status === 'cancelled' || ev.mailStatus === 'declined') continue;
       if (groupPlan.hidden.has(ev.id)) continue;
       if (!includeCycleEntries && isCycleEntryEvent(ev)) continue;
 
@@ -12388,6 +12393,7 @@ function openReadOnlyPeek(ev, anchor = null) {
 
 /** A stored entry in a calendar this person may only view. */
 function storedEventIsReadOnlyForMe(ev) {
+  if (ev?.mailOnly) return true;
   if (!ev?.categoryId) return false;
   if (mountedSpaceEventProviderForCategory(ev.categoryId)) return true;
   const cat = state.calendarCategories.get(ev.categoryId);
@@ -13655,6 +13661,7 @@ function openEventEditor(input = {}) {
     perspectiveHint?.saved();
 
     const finish = saved => {
+      queueMail(saved, false, true);
       if (participantEditor?.inviteAfterSave()) {
         swapOverlay('calendar-invites', {
           from: closeEventModal,
@@ -14944,6 +14951,10 @@ export function setupCalendarVaultBridge() {
   if (calendarVaultBridgeInstalled) return;
 
   calendarVaultBridgeInstalled = true;
+  window.addEventListener('yanta-calendar-mail', () => {
+    hydrateCalendarStateFromVault({ silent: true });
+    scheduleCalendarRender();
+  });
   setupInvites(openCalendarEvent);
 
   // Personal overlays (shared-calendar colors, default reminders) are

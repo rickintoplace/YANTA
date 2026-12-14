@@ -1,4 +1,5 @@
 import { calendarInvites } from "./calendar-invites.js";
+import { calendarInbox } from "./calendar-inbox.js";
 import { SignalRelay, RELAY_PATH, RELAY_STATS_PATH, handleRelayRequest } from "./signal-relay.js";
 import { handleRecipeExtract } from "./recipe-extract.js";
 
@@ -4590,6 +4591,9 @@ async function purgeUserData(env, userId) {
     `DELETE FROM spaces WHERE owner_user_id = ?`,
 
     // Everything else hanging off the user.
+    `DELETE FROM calendar_devices WHERE account = ?`,
+    `DELETE FROM calendar_mail WHERE sender = ?`,
+    `DELETE FROM calendar_mail WHERE recipient = ?`,
     `DELETE FROM sessions WHERE user_id = ?`,
     `DELETE FROM login_challenges WHERE email = (SELECT email FROM users WHERE id = ?)`,
     `DELETE FROM usage_current WHERE user_id = ?`,
@@ -11642,6 +11646,9 @@ async function route(req, env) {
       return handleYoutubeChannelVideos(env, req, url, headers);
     }
 
+    if (url.pathname.startsWith("/api/calendar-inbox/")) {
+      return await calendarInbox(env, req, url, headers, { json, requireUser, getSession, rateLimit });
+    }
     if (url.pathname.startsWith("/api/calendar-invites/")) {
       return await calendarInvites(env, req, url, headers, { json, requireUser, resolveSpaceAccess, requireSpaceRole, rateLimit });
     }

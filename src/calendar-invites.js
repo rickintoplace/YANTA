@@ -1,3 +1,5 @@
+import { ownAccount } from './calendar-account.js';
+import { mailFor, replyMail, setupMail, syncMail } from './calendar-mail.js';
 import { state, store, actionToast, toast } from './core.js';
 import { t } from './i18n/index.js';
 import { apiFetch } from './cloud/cloud-api.js';
@@ -22,7 +24,7 @@ const persist = () => {
 const channelFor = async (key, occurrence) =>
   (await digest(key)).slice(0, 22) + (await digest(key + ':' + occurrence)).slice(0, 22);
 export const memberUri = id => 'matrix:' + id;
-export const isSelf = person => !!person?.uri && person.uri === memberUri(peekOwnIdentity());
+export const isSelf = person => ownAccount(person) || !!person?.uri && person.uri === memberUri(peekOwnIdentity());
 
 async function load() {
   if (!loading) loading = store.settings.get(settingsKey, null).then(saved => {
@@ -53,6 +55,8 @@ function apply(ev, person, occurrence, updated, announce) {
 }
 
 export async function respond(ev, status, occurrence = '') {
+  const mail = mailFor(ev);
+  if (mail) return replyMail(mail, status);
   await load();
   const me = ev.attendees?.find(isSelf);
   const space = eventSpaceId(ev);
@@ -157,12 +161,12 @@ async function refresh() {
       if (override.rsvpKey && override.rsvpKey !== master.rsvpKey) events.push({ ...master, ...override, occurrenceKey });
     }
     for (const ev of events) {
-      if (!ev.rsvpKey || !ev.attendees?.length) continue;
+      if (!ev.rsvpKey || !ev.attendees?.some(a => a.uri?.startsWith('matrix:'))) continue;
       const space = eventSpaceId(ev);
       if (!space) continue;
       if (!spaces.has(space)) spaces.set(space, []);
       spaces.get(space).push(ev);
-      if (ev.attendees.some(isSelf) && !isSelf(ev.organizer)) {
+      if (ev.attendees.some(p => isSelf(p) && !ownAccount(p)) && !isSelf(ev.organizer)) {
         const version = JSON.stringify([ev.start, ev.end, ev.status]);
         const noticeKey = JSON.stringify([ev.id, ev.occurrenceKey]);
         if (data.seen[noticeKey] !== version) {
@@ -182,8 +186,9 @@ export function refreshInvites() {
 }
 
 export function setupInvites(open) {
+  setupMail(open);
   openEvent = open;
-  const poll = () => { if (!document.hidden && navigator.onLine !== false) refreshInvites().catch(() => {}); };
+  const poll = () => { if (!document.hidden && navigator.onLine !== false) Promise.allSettled([refreshInvites(), syncMail()]); };
   let timer;
   load().then(poll).catch(() => {});
   window.addEventListener('yanta-calendar-updated', ({ detail }) => {

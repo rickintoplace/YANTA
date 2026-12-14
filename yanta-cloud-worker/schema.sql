@@ -642,3 +642,23 @@ CREATE TABLE IF NOT EXISTS calendar_responses (
   PRIMARY KEY(scope,channel,actor)
 );
 CREATE INDEX IF NOT EXISTS calendar_response_changes ON calendar_responses(scope,updated);
+
+CREATE TABLE IF NOT EXISTS calendar_devices (
+  account TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  pub TEXT NOT NULL,
+  seen INTEGER NOT NULL,
+  PRIMARY KEY(account,pub)
+);
+CREATE TABLE IF NOT EXISTS calendar_mail (
+  channel TEXT PRIMARY KEY,
+  sender TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  recipient TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  payload TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  answer TEXT,
+  answered INTEGER,
+  archived INTEGER DEFAULT 0,
+  sender_archived INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS calendar_mail_recipient ON calendar_mail(recipient,revision);
+CREATE INDEX IF NOT EXISTS calendar_mail_sender ON calendar_mail(sender,answered);

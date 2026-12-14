@@ -41,6 +41,7 @@
     "@huggingface/transformers": "^4.2.0",
     "@lezer/highlight": "1.2.0",
     "@matrix-org/matrix-sdk-crypto-wasm": "^18.3.1",
+    "@noble/curves": "^2.0.1",
     "@paddle/paddle-js": "^1.6.4",
     "date-holidays": "^3.30.2",
     "dompurify": "3.4.16",

@@ -255,7 +255,7 @@ async function eventRows() {
   } catch {}
 
   return [...state.calendarEvents.values()]
-    .filter((ev) => ev.status !== 'cancelled')
+    .filter((ev) => ev.status !== 'cancelled' && ev.mailStatus !== 'declined')
     .sort((a, b) =>
       new Date(a.start || 0).getTime() - new Date(b.start || 0).getTime()
     )

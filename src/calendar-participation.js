@@ -1,3 +1,4 @@
+import { ownAccount } from './calendar-account.js';
 // Read model only. Answers never replace the editor's participant list.
 import { peekOwnIdentity } from './spaces/space-identity.js';
 
@@ -65,7 +66,7 @@ export function participantsFor(ev) {
 export function participationForAi(ev) {
   const compact = p => ({
     name: p.guest && p.name?.includes('@') ? p.name.split('@')[0] : p.name || p.email || '',
-    ...(p.uri === 'matrix:' + peekOwnIdentity() || (p.uri === 'urn:yanta:local' && !ev.spaceId) ? { isMe: true } : {}),
+    ...(ownAccount(p) || p.uri === 'matrix:' + peekOwnIdentity() || (p.uri === 'urn:yanta:local' && !ev.spaceId) ? { isMe: true } : {}),
     status: p.status || 'pending',
     role: p.role || 'required',
     ...(p.guest ? { unverified: true } : {}),

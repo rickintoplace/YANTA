@@ -4615,3 +4615,13 @@ body.cal-guest-page { display: block; overflow: auto; height: 100dvh; padding: 6
 @media (pointer: coarse) {
   .cal-attending, .yanta-calendar-event-body label.cal-attending { min-height: 44px; }
 }
+.cal-invite-options [data-group] > small { margin: 8px; font-weight: 650; }
+.cal-invite-options [data-person]:has(:checked) { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.fc-event.cal-invite-pending { border-style: dashed; opacity: .76; }
+.fc-event.cal-invite-tentative { border-style: dotted; }
+.fc-event.cal-invite-cancelled { text-decoration: line-through; opacity: .58; }
+.cal-mail-card { overflow-wrap: anywhere; }
+.cal-mail-card small { color: var(--text-dim); }
+.cal-mail-card select { max-width: 100%; }
+.yanta-dash-widget-pulse .cal-reply { gap: 5px; margin-block: 6px; }
+.yanta-dash-widget-pulse .cal-reply .btn { font-size: 12px; padding: 5px 9px; }

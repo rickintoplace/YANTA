@@ -1,3 +1,4 @@
+import { accountUri } from '../calendar-account.js';
 // ============================================================
 // YANTA Shared Spaces — people (roster, profiles, activity)
 //
@@ -206,6 +207,7 @@ function writeProfile(doc, id, profile, { self = false } = {}) {
     existing &&
     existing.name === profile.name &&
     existing.avatar === profile.avatar &&
+    (!profile.mailId || existing.mailId === profile.mailId) &&
     !!existing.self === self
   ) {
     return false;
@@ -243,7 +245,10 @@ export function publishOwnProfile(spaceId) {
   if (!profile) return;
 
   doc.transact(() => {
-    writeProfile(doc, id, profile, { self: true });
+    // A writer without Matrix can be reached from this encrypted profile.
+    // Readers never need to publish an address to view a space.
+    const mailId = !id.startsWith('@') && accountUri().slice(6);
+    writeProfile(doc, id, mailId ? { ...profile, mailId } : profile, { self: true });
   }, PEOPLE_ORIGIN);
 }
 
@@ -548,6 +553,9 @@ export async function foldParticipants({ roster, profiles, activity, me = '' }) 
 
     people.push({
       id: best.id,
+      ...((named.find(n => n.profile?.self && n.profile.mailId)) ? {
+        mailId: named.find(n => n.profile?.self && n.profile.mailId).profile.mailId,
+      } : {}),
       ids: members,
       role,
       name: String(best.profile?.name || '').trim() || localpart(best.id),

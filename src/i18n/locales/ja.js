@@ -9,7 +9,24 @@ import aiContext from './ai/context.ja.js';
 import greeting from './greeting/greeting.ja.js';
 export default {
   invite: {
-    search: "参加者を検索",
+    loading: "YANTA の連絡先を読み込んでいます…",
+    search: "名前、@ユーザー名、既知のメールアドレス",
+    members: "このカレンダー",
+    spaces: "共有スペース",
+    chats: "ダイレクトメッセージ",
+    recent: "他の連絡先",
+    waiting: "相手が YANTA を開き、あなたが再接続すると送信されます。",
+    lookup: "YANTA で検索",
+    notFound: "該当する YANTA アカウントがありません",
+    cancelled: "予定がキャンセルされました",
+    archive: "アーカイブ",
+    calendar: "カレンダー",
+    accepted: "参加",
+    tentative: "未定",
+    declined: "辞退",
+    shares: "共有",
+    view: "開く",
+    everything: "すべて",
     conflict: "「{title}」と重複しています",
     unmatched: "一致する人を特定できません",
     me: "あなた",
@@ -2424,7 +2441,7 @@ export default {
   },
 
   pulse: {
-    inboxTitle: 'Pulse',
+    inboxTitle: '受信トレイ',
     untitledResult: 'Pulse の結果',
     unknownRoutine: '不明なルーティン',
     dismiss: '閉じる',

@@ -8,7 +8,24 @@ import aiContext from './ai/context.es.js';
 import greeting from './greeting/greeting.es.js';
 export default {
   invite: {
-    search: "Buscar persona",
+    loading: "Cargando contactos de YANTA…",
+    search: "Nombre, @usuario o correo conocido",
+    members: "En este calendario",
+    spaces: "Espacios compartidos",
+    chats: "Mensajes directos",
+    recent: "Otros contactos",
+    waiting: "Se enviará cuando la persona abra YANTA y vuelvas a estar en línea.",
+    lookup: "Buscar en YANTA",
+    notFound: "No se encontró la cuenta de YANTA",
+    cancelled: "Evento cancelado",
+    archive: "Archivar",
+    calendar: "Calendario",
+    accepted: "Aceptar",
+    tentative: "Quizás",
+    declined: "Rechazar",
+    shares: "Compartidos",
+    view: "Abrir",
+    everything: "Todos",
     conflict: "Coincide con «{title}»",
     unmatched: "Sin coincidencia única",
     me: "Tú",
@@ -2447,7 +2464,7 @@ export default {
   },
 
   pulse: {
-    inboxTitle: 'Pulse',
+    inboxTitle: 'Bandeja de entrada',
     untitledResult: 'Resultado de Pulse',
     unknownRoutine: 'Rutina desconocida',
     dismiss: 'Descartar',

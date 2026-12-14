@@ -1,3 +1,5 @@
+import { accountUri, ownAccount } from './calendar-account.js';
+import { loadingContacts, mailCandidates, lookupAccount, mailFor } from './calendar-mail.js';
 import { defaultOrganizer } from './calendar-participation.js';
 import { escapeHtml as esc, escapeAttr, lucide, store, toast, state } from './core.js';
 import { t } from './i18n/index.js';
@@ -10,10 +12,11 @@ import { participantsFor, responseStatuses, personId, masterId } from './calenda
 import { memberUri, isSelf, respond, guestLinks, inviteUrl, createGuestLink, revokeGuestLink } from './calendar-invites.js';
 
 function replyButtons(ev) {
-  if (!ev.rsvpKey || !ev.attendees?.some(isSelf)) return '';
+  const mail = mailFor(ev);
+  if (ev.status === 'cancelled' || (!mail && (!ev.rsvpKey || ev.attendees?.some(ownAccount))) || !ev.attendees?.some(isSelf)) return '';
   const mine = participantsFor(ev).find(isSelf);
   return `<div class="cal-reply">
-    ${ev.occurrenceKey ? `<select class="text-input" aria-label="${esc(t('invite.scope'))}">
+    ${ev.occurrenceKey && !mail ? `<select class="text-input" aria-label="${esc(t('invite.scope'))}">
       <option value="one">${esc(t('invite.one'))}</option><option value="all">${esc(t('invite.all'))}</option>
     </select>` : ''}
     ${responseStatuses.map(s => `<button type="button" class="btn" aria-pressed="${mine.status === s}" data-reply="${s}">${esc(t('calendar.participants.status.' + s))}</button>`).join('')}
@@ -62,6 +65,7 @@ export function mountParticipants(host, event, { category, creating = false, rea
   let candidates = [];
   let version = 0;
   let share = false;
+  let guestAddress = '';
   let name = '';
   let myMatrixId = '';
   const requests = new Set((Array.isArray(suggested) ? suggested : []).map(s => String(s).trim().toLowerCase()).filter(Boolean));
@@ -75,7 +79,8 @@ export function mountParticipants(host, event, { category, creating = false, rea
       (myMatrixId && ev.organizer?.uri === memberUri(myMatrixId)) ||
       (ev.organizer?.uri === 'urn:yanta:local' && !ev.spaceId);
     const showSelf = !readOnly && (ownOrganizer || (!ev.organizer && !ev.attendees.some(isSelf)));
-    const rows = roster(ev, !readOnly, showSelf);
+    const canInvite = !readOnly && (!ev.organizer?.uri?.startsWith('yanta:') || ownOrganizer);
+    const rows = roster(ev, canInvite, showSelf);
     const people = participantsFor(ev);
     const summary = ['accepted', 'declined', 'tentative', 'pending'].map(status => {
       const count = people.filter(p => p.status === status).length;
@@ -86,7 +91,7 @@ export function mountParticipants(host, event, { category, creating = false, rea
       <div class="yanta-cal-participants-head" role="group" aria-label="${escapeAttr(t('calendar.participants.title'))}">
         <strong>${lucide('users', 15)} ${esc(t('calendar.participants.title'))}</strong>
         ${showSelf ? `<label class="cal-attending"><input type="checkbox" data-self ${ev.organizer?.status === 'accepted' ? 'checked' : ''}><span>${esc(t('invite.me'))}</span></label>` : ''}
-        ${readOnly ? '' : `<button type="button" class="btn" data-expand aria-haspopup="dialog">${lucide('plus', 14)} ${esc(t('invite.add'))}</button>`}
+        ${!canInvite ? '' : `<button type="button" class="btn" data-expand aria-haspopup="dialog">${lucide('plus', 14)} ${esc(t('invite.add'))}</button>`}
       </div>
       ${summary && people.length > 1 ? `<small>${esc(summary)}</small>` : ''}
       ${rows ? `<ul>${rows}</ul>` : ''}
@@ -117,6 +122,8 @@ export function mountParticipants(host, event, { category, creating = false, rea
     const { body, foot } = picker;
     body.innerHTML = `<div class="cal-invite-options">
       <input type="search" class="text-input" data-person-search placeholder="${escapeAttr(t('invite.search'))}" aria-label="${escapeAttr(t('invite.search'))}">
+      <button type="button" class="btn" data-lookup hidden></button>
+      <small data-contact-loading role="status" hidden>${esc(t('invite.loading'))}</small>
       <div data-members></div>
       <small data-guest-info>${esc(t('invite.privacy'))}</small>
       <label class="cal-attending" data-guest-choice><input type="checkbox" data-guests ${share ? 'checked' : ''}><span>${esc(t('invite.after'))}</span></label>
@@ -124,18 +131,45 @@ export function mountParticipants(host, event, { category, creating = false, rea
     foot.innerHTML = `<span class="ys-grow"></span><button type="button" class="btn" data-cancel>${esc(t('common.cancel'))}</button>
       <button type="button" class="btn primary" data-done>${esc(t('common.done'))}</button>`;
     const search = body.querySelector('[data-person-search]');
+    const lookup = body.querySelector('[data-lookup]');
+    lookup.onclick = async () => {
+      lookup.disabled = true;
+      try {
+        const id = await lookupAccount(search.value.trim().toLowerCase().replace(/^@/, ''));
+        await update();
+        const option = [...body.querySelectorAll('[data-add-person]')].find(input => input.value === ('yanta:' + id).toLowerCase());
+        if (option) option.checked = true;
+      } catch { toast(t('invite.notFound'), 'error'); }
+      finally { lookup.disabled = false; }
+    };
+    search.onkeydown = e => {
+      if (e.key === 'Enter' && !lookup.hidden) { e.preventDefault(); lookup.click(); }
+    };
     search.oninput = () => {
       const term = search.value.trim().toLowerCase();
-      for (const row of body.querySelectorAll('[data-person]')) row.hidden = !row.textContent.toLowerCase().includes(term);
+      for (const row of body.querySelectorAll('[data-person]')) {
+        row.hidden = !row.textContent.toLowerCase().includes(term) && !row.dataset.person.toLowerCase().includes(term);
+      }
+      for (const group of body.querySelectorAll('[data-group]')) group.hidden = !group.querySelector('[data-person]:not([hidden])');
+      lookup.hidden = !accountUri() || !/^@?[a-z0-9._=-]{1,64}$/.test(term) || candidates.some(p => p.matrix?.split(':')[0].toLowerCase() === '@' + term.replace(/^@/, ''));
+      lookup.textContent = t('invite.lookup') + ' @' + term.replace(/^@/, '');
     };
     foot.querySelector('[data-cancel]').onclick = () => picker.close();
     foot.querySelector('[data-done]').onclick = () => {
       const selected = new Set([...body.querySelectorAll('[data-add-person]:checked')].map(input => input.value));
-      ev.attendees = ev.attendees.filter(p => !candidates.some(c => personId(c) === personId(p)) || selected.has(personId(p)));
+      ev.attendees = ev.attendees.filter(p => {
+        const match = candidates.find(c => personId(c) === personId(p) || (c.matrix && memberUri(c.matrix) === p.uri));
+        return !match || (personId(match) === personId(p) && selected.has(personId(p)));
+      });
       for (const person of candidates) {
         if (!selected.has(personId(person)) || ev.attendees.some(p => personId(p) === personId(person))) continue;
         if (!ev.organizer) ev.organizer = self();
         ev.attendees.push(person);
+      }
+      const text = search.value.trim();
+      if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text) && !body.querySelector('[data-person]:not([hidden])')) {
+        guestAddress = text;
+        body.querySelector('[data-guests]').checked = true;
       }
       share = body.querySelector('[data-guest-choice]').hidden || body.querySelector('[data-guests]').checked;
       picker.close();
@@ -151,18 +185,25 @@ export function mountParticipants(host, event, { category, creating = false, rea
     const list = picker.body.querySelector('[data-members]');
     const checked = new Map([...list.querySelectorAll('input')].map(el => [el.value, el.checked]));
     const options = candidates.filter(p => personId(ev.organizer) !== personId(p));
-    const guestsOnly = options.length === 0;
+    const loading = loadingContacts() && !options.length;
+    picker.body.querySelector('[data-contact-loading]').hidden = !loading;
+    const guestsOnly = !loading && !accountUri() && options.length === 0;
     picker.body.querySelector('[data-guest-choice]').hidden = guestsOnly;
     picker.body.querySelector('[data-guest-info]').hidden = !guestsOnly;
     picker.setTitle(guestsOnly ? t('invite.after') : t('invite.add'));
     picker.foot.querySelector('[data-done]').textContent = guestsOnly ? t('common.continue') : t('common.done');
-    search.hidden = options.length <= 4;
+    search.hidden = !loading && !accountUri() && options.length <= 4;
     if (search.hidden) search.value = '';
     list.hidden = !options.length;
-    list.innerHTML = options.map(p => {
-      const key = personId(p);
-      const selected = checked.get(key) ?? ev.attendees.some(a => personId(a) === key);
-      return `<label class="cal-attending" data-person><input type="checkbox" data-add-person value="${escapeAttr(key)}" ${selected ? 'checked' : ''}>${esc(p.name)}</label>`;
+    list.innerHTML = ['members', 'spaces', 'chats', 'recent'].map(group => {
+      const entries = options.filter(p => (p.group || 'members') === group);
+      if (!entries.length) return '';
+      return `<div data-group><small>${esc(t('invite.' + group))}</small>${entries.map(p => {
+        const key = personId(p);
+        const selected = checked.get(key) ?? ev.attendees.some(a => personId(a) === key || (p.matrix && memberUri(p.matrix) === a.uri));
+        return `<label class="cal-attending" data-person="${escapeAttr(p.localEmail || '')}"><input type="checkbox" data-add-person value="${escapeAttr(key)}" ${selected ? 'checked' : ''}><span>${esc(p.name)}${p.matrix && p.name !== p.matrix.split(':')[0] ? ' · ' + esc(p.matrix.split(':')[0]) : ''}
+        ${p.ready === false ? `<small>${esc(t('invite.waiting'))}</small>` : ''}</span></label>`;
+      }).join('')}</div>`;
     }).join('');
     search.oninput();
   }
@@ -188,12 +229,15 @@ export function mountParticipants(host, event, { category, creating = false, rea
     myMatrixId = me?.ids.find(id => id.startsWith('@')) || '';
     if (me?.name) name = me.name;
     if (autoSelf) ev.organizer = { ...self(), status: ev.organizer.status };
+    const accounts = mailCandidates(space, people);
     candidates = people.filter(p => !p.isMe && !p.ids.includes(peekOwnIdentity())).map(p => {
       const id = p.ids.find(alias => alias.startsWith('@'));
+      if (accounts.some(c => c.matrix === id)) return null;
       return id ? { uri: memberUri(id), name: p.name, status: 'pending', role: 'required', rsvp: true } : null;
     }).filter(Boolean);
+    candidates.push(...accounts);
     for (const request of requests) {
-      const matches = candidates.filter(p => p.name.toLowerCase() === request);
+      const matches = candidates.filter(p => [p.name, p.matrix?.split(':')[0], p.localEmail].some(s => s?.toLowerCase() === request));
       if (matches.length !== 1) continue;
       if (!ev.attendees.some(p => personId(p) === personId(matches[0]))) ev.attendees.push(matches[0]);
       requests.delete(request);
@@ -208,16 +252,20 @@ export function mountParticipants(host, event, { category, creating = false, rea
   host.onpeoplechange = update;
   return {
     patch() {
+      if (accountUri() && ev.attendees.some(p => p.uri?.startsWith('yanta:')) &&
+          (!ev.organizer || autoSelf || isSelf(ev.organizer) || ev.organizer.uri === 'urn:yanta:local')) {
+        ev.organizer = { ...(ev.organizer || self()), uri: accountUri() };
+      }
       const internal = ev.attendees.some(p => p.uri?.startsWith('matrix:'));
       if (internal && !ev.rsvpKey) ev.rsvpKey = generateShareKeyString();
       return { attendees: ev.attendees, organizer: ev.organizer, rsvpKey: internal ? ev.rsvpKey : undefined };
     },
     inviteAfterSave: () => share,
-    openInvites: saved => showGuestLinks(saved, null, true),
+    openInvites: saved => showGuestLinks(saved, null, true, guestAddress),
   };
 }
 
-window.addEventListener('yanta-space-people-changed', () => {
+for (const type of ['yanta-mail-contacts','yanta-space-people-changed']) window.addEventListener(type, () => {
   for (const host of document.querySelectorAll('[data-invite-event]')) {
     if (host.getClientRects().length) host.onpeoplechange?.();
   }
@@ -229,14 +277,14 @@ window.addEventListener('yanta-rsvp', ({ detail }) => {
   }
 });
 
-function showGuestLinks(ev, onClose, adoptHistory = false) {
+function showGuestLinks(ev, onClose, adoptHistory = false, address = '') {
   const surface = openSurface({ title: t('invite.manage'), width: 460, historyId: 'calendar-invites', onClose, adoptHistory });
   const host = surface.body;
   function render() {
     const links = guestLinks(ev);
     host.innerHTML = `<div class="cal-invite-options">
       <strong>${esc(ev.title)}${ev.recurrence ? ' · ' + esc(t('invite.all')) : ''}</strong><small>${esc(t('invite.privacy'))}</small>
-      <form><input class="text-input" type="email" placeholder="${escapeAttr(t('invite.email'))}" aria-label="${escapeAttr(t('invite.email'))}" required>
+      <form><input class="text-input" type="email" value="${escapeAttr(address)}" placeholder="${escapeAttr(t('invite.email'))}" aria-label="${escapeAttr(t('invite.email'))}" required>
       <button class="btn primary">${esc(t('invite.personal'))}</button></form>
       ${links.some(l => !l.email) ? '' : `<button class="btn" data-open-link>${esc(t('invite.open'))}</button>`}
       ${links.map((link, i) => `<section data-link="${i}">
@@ -256,6 +304,7 @@ function showGuestLinks(ev, onClose, adoptHistory = false) {
     }
     host.querySelector('form').onsubmit = e => {
       e.preventDefault();
+      address = '';
       run(() => createGuestLink(ev, host.querySelector('input').value.trim().toLowerCase()));
     };
     host.querySelector('[data-open-link]')?.addEventListener('click', () => run(() => createGuestLink(ev)));

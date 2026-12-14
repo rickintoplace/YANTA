@@ -1,3 +1,4 @@
+import { renderInboxSections } from '../calendar-inbox-ui.js';
 // ============================================================
 // YANTA Pulse — the Inbox widget
 //
@@ -495,25 +496,14 @@ async function renderPulseInbox() {
     }
   };
 
+  let filter = 'everything';
   const renderPass = async () => {
-    const items = await listInboxItems();
-
-    setDashboardWidgetEmpty(section, !items.length);
-
-    if (!items.length) {
-      host.replaceChildren();
-      return 0;
-    }
-
-    const list = el('div', { class: 'yanta-pulse-list' });
-
-    for (const item of items) {
-      list.append(renderCard(item, () => { refresh().catch(() => {}); }));
-    }
-
-    host.replaceChildren(list);
-
-    return items.length;
+    const items = await listInboxItems().catch(() => []);
+    const count = await renderInboxSections(host, items,
+      item => renderCard(item, () => refresh().catch(() => {})), filter,
+      key => { filter = key; return refresh(); });
+    setDashboardWidgetEmpty(section, !count);
+    return count;
   };
 
   /*
@@ -529,7 +519,7 @@ async function renderPulseInbox() {
     if (document.visibilityState !== 'visible') return;
     if (!entries.some((entry) => entry.isIntersecting)) return;
 
-    markInboxRead().catch(() => {});
+    if (filter === 'everything' || filter === 'pulse') markInboxRead().catch(() => {});
   }, { threshold: 0.35 });
 
   seen.observe(section);
@@ -537,6 +527,7 @@ async function renderPulseInbox() {
   const onChanged = () => {
     if (!section.isConnected) {
       window.removeEventListener('yanta-pulse-inbox-changed', onChanged);
+      window.removeEventListener('yanta-space-changed', onChanged);
       seen.disconnect();
       return;
     }
@@ -545,6 +536,7 @@ async function renderPulseInbox() {
   };
 
   window.addEventListener('yanta-pulse-inbox-changed', onChanged);
+  window.addEventListener('yanta-space-changed', onChanged);
 
   await refresh();
 

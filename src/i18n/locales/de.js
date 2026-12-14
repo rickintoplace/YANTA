@@ -8,7 +8,24 @@ import aiContext from './ai/context.de.js';
 import greeting from './greeting/greeting.de.js';
 export default {
   invite: {
-    search: "Person suchen",
+    loading: "YANTA-Kontakte werden geladen …",
+    search: "Name, @Benutzername oder bekannte E-Mail",
+    members: "In diesem Kalender",
+    spaces: "Gemeinsame Freigaben",
+    chats: "Direktnachrichten",
+    recent: "Weitere Kontakte",
+    waiting: "Zustellung, sobald die Person YANTA öffnet und du wieder online bist.",
+    lookup: "Auf YANTA suchen",
+    notFound: "Kein passendes YANTA-Konto gefunden",
+    cancelled: "Termin abgesagt",
+    archive: "Archivieren",
+    calendar: "Kalender",
+    accepted: "Zusagen",
+    tentative: "Vielleicht",
+    declined: "Absagen",
+    shares: "Freigaben",
+    view: "Öffnen",
+    everything: "Alle",
     conflict: "Überschneidung mit „{title}“",
     unmatched: "Keine eindeutige Zuordnung",
     me: "Du",
@@ -2447,7 +2464,7 @@ export default {
   },
 
   pulse: {
-    inboxTitle: 'Pulse',
+    inboxTitle: 'Posteingang',
     untitledResult: 'Pulse-Ergebnis',
     unknownRoutine: 'Unbekannte Routine',
     dismiss: 'Ausblenden',

@@ -1,3 +1,4 @@
+import { mailCards, unreadMail } from '../calendar-mail.js';
 // ============================================================
 // YANTA Pulse — sidebar badge
 //
@@ -62,7 +63,7 @@ function aiButtons() {
 export function renderPulseBadge(count = 0) {
   injectCss();
 
-  const n = Math.max(0, Number(count) || 0);
+  const n = Math.max(0, Number(count) || 0) + mailCards().filter(unreadMail).length;
 
   for (const button of aiButtons()) {
     let badge = button.querySelector(`:scope > .${BADGE_CLASS}`);
@@ -97,8 +98,11 @@ export function setupPulseBadge() {
   installed = true;
 
   window.addEventListener('yanta-pulse-inbox-changed', (event) => {
-    renderPulseBadge(event.detail?.unread || 0);
+    if (event.detail?.unread == null) refreshPulseBadge().catch(() => {});
+    else renderPulseBadge(event.detail.unread);
   });
+
+  window.addEventListener('yanta-mail-read', () => refreshPulseBadge().catch(() => {}));
 
   // Footer actions re-render on resize; restore the badge afterwards.
   window.addEventListener('yanta-sidebar-resized', () => {

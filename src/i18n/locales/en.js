@@ -15,7 +15,24 @@ import aiContext from './ai/context.en.js';
 import greeting from './greeting/greeting.en.js';
 export default {
   invite: {
-    search: "Find a person",
+    loading: "Loading YANTA contacts…",
+    search: "Name, @username or known email",
+    members: "In this calendar",
+    spaces: "Shared spaces",
+    chats: "Direct messages",
+    recent: "Other contacts",
+    waiting: "Delivery waits for them to open YANTA and you to be online again.",
+    lookup: "Find on YANTA",
+    notFound: "No matching YANTA account",
+    cancelled: "Event cancelled",
+    archive: "Archive",
+    calendar: "Calendar",
+    accepted: "Accept",
+    tentative: "Maybe",
+    declined: "Decline",
+    shares: "Shares",
+    view: "Open",
+    everything: "All",
     conflict: "Overlaps with “{title}”",
     unmatched: "No unique match",
     me: "You",
@@ -2468,7 +2485,7 @@ export default {
   },
 
   pulse: {
-    inboxTitle: 'Pulse',
+    inboxTitle: 'Inbox',
     untitledResult: 'Pulse result',
     unknownRoutine: 'Unknown routine',
     dismiss: 'Dismiss',

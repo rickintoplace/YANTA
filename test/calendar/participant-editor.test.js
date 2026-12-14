@@ -108,3 +108,16 @@ describe('calendar editor draft', () => {
     expect(respond).toHaveBeenCalledWith(expect.objectContaining({ id: 'read' }), 'accepted', '2026-12-24');
   });
 });
+
+it('keeps linked notes and reminders out of recurring mail, including individual edits', async () => {
+  const { mailEvent } = await import('../../src/calendar-mail.js');
+  const event = { title: 'Series', noteId: 'private', recurrence: { rrule: 'FREQ=WEEKLY' },
+    recurrenceOverrides: {
+      '2026-12-15': { title: 'Changed', noteId: 'private', reminders: [10], attendees: [{ uri: 'yanta:v' }] },
+      '2026-12-22': { title: 'private', attendees: [] },
+    } };
+  const shared = mailEvent(event, 'yanta:v');
+  expect(shared.recurrenceOverrides['2026-12-15']).toEqual({ title: 'Changed' });
+  expect(shared.recurrenceExceptions).toEqual(['2026-12-22']);
+  expect(JSON.stringify(shared)).not.toContain('private');
+});

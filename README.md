@@ -88,7 +88,14 @@ The File System Access API (folder sync) requires HTTPS or `localhost`.
 
 ## Deployment
 
-The app is a static Vite build — any static host works (`vercel.json` included). The backend is a Cloudflare Worker:
+The app is a static Vite build — any static host works (`vercel.json` included).
+
+`/assets` must not be cached for long although the names are hashed: header rules
+apply to a 404 as well, and while a release rolls out a new file can be missing
+for a moment. Kept for a year, that 404 leaves the page without its stylesheet.
+The service worker keeps the files that did load.
+
+The backend is a Cloudflare Worker:
 
 ```sh
 cd yanta-cloud-worker

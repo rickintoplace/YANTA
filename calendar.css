@@ -4189,7 +4189,7 @@
 .ycs-calendar-head h3 { margin: 0; flex: 1 1 auto; min-width: 0; max-width: calc(100% - 20px); font-size: 17px; font-weight: 650; letter-spacing: -0.015em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ycs-dot { width: 10px; height: 10px; border-radius: 3px; flex: none; }
 .ycs-dot.is-broken { background: var(--red, #d64545); }
-.ycs-role { font-size: 12px; color: var(--text-dim); }
+.ycs-role { font-size: 12px; line-height: 1.5; color: var(--text-dim); }
 
 .ycs-status { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: var(--text-dim); }
 .ycs-status > svg { flex: none; }

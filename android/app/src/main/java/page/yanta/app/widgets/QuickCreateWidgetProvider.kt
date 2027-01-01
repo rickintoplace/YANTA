@@ -19,7 +19,7 @@ import page.yanta.app.widgets.ui.WidgetTheme
 
 /**
  * Quick create: the fastest path from the home screen into a new note,
- * capture, event, chat or the assistant.
+ * capture, event or the assistant.
  *
  * Which actions appear, and in what order, is per widget instance — the
  * same provider is a six-action bar on one home screen and a single-purpose

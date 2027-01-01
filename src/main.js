@@ -6,7 +6,6 @@
 import { ensureUnlockedAtBoot, lockNow, setupAutoLock } from './lock/app-lock.js';
 import { setupRemoteWipe } from './lock/remote-wipe.js';
 import { setupPrivateFolders } from './private/private-folders.js';
-import { isChatEnabled } from './chat/chat-enabled.js';
 import { installMobileTabBar } from './mobile-tab-bar.js';
 import { $, state, store, openDB, toast, actionToast, cssColorToHex, safeCssColor, lucide, lucideCalendarDay, ensureLucideIcons, debounce, isPrivateCarrier } from './core.js';
 
@@ -65,8 +64,6 @@ import {
   spaceSessionForNote,
   stopSpaceShare,
 } from './spaces/space-session.js';
-
-import { setupSpaceMatrix } from './spaces/space-matrix.js';
 
 import {
   openUnifiedShareModal,
@@ -150,10 +147,6 @@ import {
   replaceCalendarHistory,
   pushCalendarEventHistory,
   replaceCalendarEventHistory,
-  chatUrl,
-  chatState,
-  pushChatHistory,
-  replaceChatHistory,
 } from './navigation.js';
 import {
   openCalendar,
@@ -274,38 +267,6 @@ import {
 
 import { installPredictiveBack } from './native/predictive-back.js';
 
-/*
-  Chat (≈0.5 MB incl. the Matrix glue) loads on first use only. It is
-  paused (chat/chat-enabled.js), and even when on it is not needed to paint
-  the first screen. Synchronous callers (closeChat on route changes, Escape)
-  use the module only if it is already loaded: an unloaded chat cannot be
-  open.
-*/
-let chatUiModule = null;
-
-async function loadChatUi() {
-  chatUiModule ||= await import('./chat/chat-ui.js');
-  return chatUiModule;
-}
-
-const loadChatSession = () => import('./chat/matrix-session.js');
-
-async function openChat(options) {
-  return (await loadChatUi()).openChat(options);
-}
-
-async function openChatFloating(...args) {
-  return (await loadChatUi()).openChatFloating(...args);
-}
-
-function closeChat(options) {
-  return chatUiModule?.closeChat(options);
-}
-
-function closeActiveChatRoom() {
-  return chatUiModule?.closeActiveChatRoom() ?? false;
-}
-
 let sharePreviewLocked = false;
 
 // The desktop view from settings, restored when a window grows out of
@@ -414,124 +375,6 @@ function scheduleSidebarFootCalendarIconRefresh() {
   }, Math.max(1000, nextMidnight.getTime() - now.getTime()));
 }
 
-function ensureChatSidebarBadgeCss() {
-  if (document.getElementById('yanta-chat-sidebar-badge-css')) return;
-
-  const style = document.createElement('style');
-
-  style.id = 'yanta-chat-sidebar-badge-css';
-  style.textContent = `
-.sidebar-foot button,
-.sidebar-foot a,
-.sidebar-foot [role="button"] {
-  position: relative;
-}
-
-.has-chat-unread {
-  position: relative;
-}
-
-.yanta-chat-sidebar-badge {
-  position: absolute;
-  top: -2px;
-  right: -1px;
-  min-width: 14px;
-  height: 14px;
-  display: inline-grid;
-  place-items: center;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: var(--accent, #ef4444);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 850;
-  line-height: 1;
-  box-shadow: 0 0 0 2px var(--bg-elev);
-  pointer-events: none;
-}
-
-.yanta-chat-sidebar-badge[hidden] {
-  display: none !important;
-}
-`;
-
-  document.head.append(style);
-}
-
-function chatSidebarButtons() {
-  const scope =
-    $('sidebarFoot') ||
-    document.querySelector('.sidebar-foot') ||
-    null;
-
-  if (!scope) return [];
-
-  return [
-    ...scope.querySelectorAll('button, a, [role="button"]'),
-  ].filter((node) => {
-    const hay = [
-      node.getAttribute('title') || '',
-      node.getAttribute('aria-label') || '',
-      node.dataset?.action || '',
-      node.dataset?.key || '',
-      node.textContent || '',
-    ].join(' ').toLowerCase();
-
-    return hay.includes('chat');
-  });
-}
-
-function updateChatSidebarBadge(count = 0) {
-  ensureChatSidebarBadgeCss();
-
-  const n = Math.max(0, Number(count || 0));
-  const buttons = chatSidebarButtons();
-
-  for (const node of buttons) {
-    let badge = node.querySelector(':scope > .yanta-chat-sidebar-badge');
-
-    if (!n) {
-      badge?.remove();
-      node.classList.remove('has-chat-unread');
-      node.removeAttribute('data-chat-unread-count');
-      continue;
-    }
-
-    if (!badge) {
-      badge = document.createElement('span');
-      badge.className = 'yanta-chat-sidebar-badge';
-      node.append(badge);
-    }
-
-    badge.textContent = n > 99 ? '99+' : String(n);
-    node.classList.add('has-chat-unread');
-    node.dataset.chatUnreadCount = String(n);
-  }
-}
-
-function installChatSidebarBadgeListener() {
-  ensureChatSidebarBadgeCss();
-
-  window.addEventListener('yanta-chat-unread-changed', (e) => {
-    updateChatSidebarBadge(e.detail?.count || 0);
-  });
-
-  /*
-    Warum:
-    Sidebar-Foot-Actions werden später dynamisch gerendert. Wenn der Badge
-    vorher schon bekannt war, wird er nach dem Render erneut angelegt.
-  */
-  window.addEventListener('yanta-sidebar-resized', () => {
-    const last = Number(
-      document.querySelector('.has-chat-unread')?.dataset?.chatUnreadCount || 0
-    );
-
-    if (last > 0) {
-      updateChatSidebarBadge(last);
-    }
-  });
-}
-
 /*
   Shares the server still lists but this device can no longer open.
 
@@ -624,19 +467,6 @@ function replaceMobileSidebarOverlayWithCurrentRoute() {
     state.surface ||
     $('app')?.dataset?.surface ||
     'dashboard';
-  if (appSurface === 'chat') {
-    /*
-      Die Chat-Room-Id steckt noch im URL-Hash (#chat/<roomId>), da der
-      Sidebar-Overlay-Eintrag die URL nicht verändert.
-    */
-    const route = parseAppHash();
-    history.replaceState(
-      chatState(route.roomId || null),
-      '',
-      chatUrl(route.roomId || null)
-    );
-    return;
-  }
   if (
     appSurface === 'calendar' ||
     $('calendarSurface')?.hidden === false
@@ -711,28 +541,6 @@ function openCalendarEventRoute(eventId, {
   }
 }
 
-async function openChatRoute(roomId = null, {
-  replace = false,
-} = {}) {
-  replaceMobileSidebarOverlayWithCurrentRoute();
-
-  const id = String(roomId || '').trim() || null;
-
-  if (replace) {
-    replaceChatHistory(id);
-  } else {
-    pushChatHistory(id);
-  }
-
-  await openChat({
-    roomId: id || '',
-    fromHistory: true,
-    push: false,
-    replace: false,
-    mode: 'surface',
-  });
-}
-
 async function openSourcesRoute(source = 'unknown') {
   /*
     If Sources is launched from the mobile sidebar, let the upcoming
@@ -762,13 +570,6 @@ function closeTransientFullscreenUiForAppRoute(route = {}) {
   // RSS fullscreen + source manager.
   closeRssSourcesManagerUI();
   closeRssFullscreenUI();
-
-  // Chat fullscreen surface should only stay visible on chat routes.
-  if (targetSurface !== 'chat') {
-    closeChat({
-      fromHistory: true,
-    });
-  }
 
   // Calendar fullscreen surface should only stay visible on calendar routes.
   if (targetSurface !== 'calendar') {
@@ -1534,24 +1335,6 @@ window.yantaSync2Debug = async () => {
   return result;
 };
 
-window.yantaChatDebugUndecryptable = async (roomId = '') => {
-  const mod = await import('./chat/matrix-session.js');
-
-  return mod.debugChatUndecryptableEvents(window.yantaChatSession?.client, {
-    roomId,
-    limit: 200,
-  });
-};
-
-window.yantaChatRetryDecryptNow = async () => {
-  const mod = await import('./chat/matrix-session.js');
-
-  return mod.retryDecryptKnownChatEvents(window.yantaChatSession?.client, {
-    reason: 'manual-console',
-    maxEvents: 2000,
-  });
-};
-
 const SEARCH_INDEX_BATCH = 12;
 
 function buildSearchIndexInBackground() {
@@ -1728,7 +1511,7 @@ async function handlePresentScreenHashIfNeeded(hash = location.hash) {
   <app>/#addLibrary=<encoded .excalidrawlib url>&token=<token>. The redirect
   reloads YANTA, so we handle it once at boot: fetch the library through the
   Cloud proxy, confirm with the user, and merge it into the Personal Library —
-  from where it becomes selectable in drawings and sendable as Chat stickers.
+  from where it becomes selectable in drawings.
 */
 /*
   Extracts the "addLibrary" deep-link target from a full URL (or a bare hash
@@ -2181,97 +1964,8 @@ async function init() {
 
   // Create the VaultDoc first, healing any bloated local CRDT history before
   // anything else references it. Must run before installVaultStoreBridge and
-  // before any chat/sync code touches the doc.
+  // before any sync code touches the doc.
   await prepareVaultDoc();
-
-  if (isChatEnabled()) {
-    const chatSession = await loadChatSession();
-    chatSession.installChatAccountReadyListener();
-    chatSession.installChatDeviceRevokedListener();
-  }
-
-  window.yantaOpenChat = async ({
-    account = null,
-    source = 'manual',
-  } = {}) => {
-    if (account) {
-      const { startChatSession } = await loadChatSession();
-      const session = await startChatSession({
-        account,
-        firstDevice: source === 'chat-provision',
-        reason: source,
-      });
-
-      await openChatRoute(null, {
-        replace: true,
-      });
-
-      return session;
-    }
-
-    const { ensureChatAccountAndOpen } = await import('./chat/chat-onboarding-ui.js');
-
-    return ensureChatAccountAndOpen({
-      source,
-    });
-  };
-
-  /**
-   * Manually repairs Matrix Key Backup.
-   *
-   * Run this from DevTools on a device that can still decrypt old messages:
-   *   await window.yantaChatRepairEncryptionNow()
-   */
-  window.yantaChatRepairEncryptionNow = async () => {
-    const { repairChatEncryptionBackupNow } = await loadChatSession();
-    return repairChatEncryptionBackupNow({
-      reason: 'manual-console',
-    });
-  };
-
-  window.yantaChatKeyDebug = async () => {
-    const session = window.yantaChatSession;
-    if (!session?.client) {
-      throw new Error('Chat session is not running.');
-    }
-
-    const crypto = await import('./chat/matrix-crypto.js');
-
-    const exported = await crypto.exportChatRoomKeysToVault(session.client, {
-      reason: 'manual-debug-export',
-    });
-
-    const imported = await crypto.importChatRoomKeysFromVault(session.client, {
-      reason: 'manual-debug-import',
-    });
-
-    return {
-      userId: session.client.getUserId?.(),
-      deviceId: session.client.getDeviceId?.(),
-      exported,
-      imported,
-      vaultHasRoomKeys: !!(await crypto.readChatRoomKeysFromVault()),
-    };
-  };
-
-  /*
-    Chat auto-resume must be installed even without local Matrix credentials.
-    Why:
-    On a newly synced device, Matrix credentials are intentionally absent.
-    The synced Vault chatAccount entry is the real cross-device signal.
-
-    With chat off there is no homeserver to resume against, so this stays
-    uninstalled — otherwise every boot ends in a "Could not resume Chat."
-    toast about a feature the user cannot even see.
-  */
-  if (isChatEnabled()) {
-    try {
-      (await loadChatSession()).scheduleChatAutoResume();
-    } catch (err) {
-      console.warn('[YANTA Chat] auto-resume setup failed', err);
-      toast(t('app.chatResumeFailed'), 'error');
-    }
-  }
 
   registerServiceWorker();
 
@@ -2279,7 +1973,6 @@ async function init() {
   setupOverlayHistoryRouter();
   setupAndroidBridge();
   installPredictiveBack();
-  installChatSidebarBadgeListener();
   setupEmptyDraftNoteCleanup();
 
   window.addEventListener('yanta-app-route-change', (e) => {
@@ -2288,7 +1981,7 @@ async function init() {
     /*
       A route update inside the same fullscreen surface is not a global app
       navigation. Example:
-        #chat -> #chat/<roomId>
+        #calendar -> #calendar/<eventId>
 
       It must not run global fullscreen/overlay cleanup because some close
       handlers may use history.back() internally.
@@ -2575,32 +2268,6 @@ async function init() {
   rebuildWikilinkIndex();
   buildSearchIndexInBackground();
 
-  async function openChatSearchFromPalette() {
-    try {
-      const [{ resolveMatrixClient }, { openGlobalChatSearch }, { jumpToMessageFromSearch }] = await Promise.all([
-        import('./chat/chat-actions.js'),
-        import('./chat/chat-search.js'),
-        loadChatUi(),
-      ]);
-
-      const client = await resolveMatrixClient();
-
-      if (!client) {
-        toast(t('app.chatNotConnected'), 'error');
-        console.warn('[YANTA Chat] Cannot open palette chat search without client');
-        return;
-      }
-
-      openGlobalChatSearch({
-        client,
-        onJump: jumpToMessageFromSearch,
-      });
-    } catch (err) {
-      console.warn('[YANTA Chat] Could not open chat search from palette', err);
-      toast(t('app.chatSearchFailed'), 'error');
-    }
-  }
-
   buildCommandList({
     openImageModal,
     openIconInsertPicker,
@@ -2612,7 +2279,6 @@ async function init() {
     }),
     openCalendar: openCalendarRoute,
     openCalendarPane,
-    openChat: () => openChatFloating(),
     openAssistant: openAssistantSmart,
     openAssistantFloating,
     openSources: () => openSourcesRoute('command-palette'),
@@ -2637,9 +2303,6 @@ async function init() {
       return stopSharing(state.currentNoteId);
     },
     openPublicSharesManager,
-    openChatSearch: openChatSearchFromPalette,
-    importChatArchive: (...args) =>
-      import('./chat/chat-export.js').then((m) => m.pickAndImportYantaChatExport(...args)),
   });
   setupGraphInteractions();
   setupWikilinkHover();
@@ -2655,14 +2318,6 @@ async function init() {
   setupAssistant();
   setupFloatingCreate();
   setupRss();
-  /*
-    Chat is off (see chat/chat-enabled.js): no session, no notification
-    listeners, no Matrix SDK load. Everything below still runs.
-  */
-  if (isChatEnabled()) {
-    (await loadChatUi()).setupChat();
-    (await import('./chat/chat-notifications.js')).setupChatNotifications();
-  }
   setupCalendarWebReminders();
   setupCalendarPushScheduler();
   // Reconcile the stored push flag with the real browser subscription.
@@ -2672,13 +2327,6 @@ async function init() {
   setupPulseEngine();
   // Inbox and history live in a synced doc — reflect other devices' writes.
   watchPulseDocForInbox().catch(() => {});
-  /*
-    Space invites travel over Matrix DMs. With chat off there is no
-    homeserver to send or receive them, so the listeners stay uninstalled
-    and sharing falls back to links — which work regardless.
-  */
-  if (isChatEnabled()) setupSpaceMatrix();
-
   installVaultSpaceRestore();
   reportBrokenSharesOnce().catch(() => {});
 
@@ -2821,34 +2469,6 @@ async function init() {
       initialRouteHandled = true;
     }
 
-    else if (route.surface === 'chat') {
-      /*
-        A bookmarked #chat link must not open a surface that cannot work.
-        Send it to the dashboard instead of failing halfway in.
-      */
-      if (!isChatEnabled()) {
-        history.replaceState({}, '', '#dashboard');
-        showDashboard({ push: false });
-        initialRouteHandled = true;
-      } else {
-        await openChatRoute(route.roomId || null, {
-          replace: true,
-        });
-      }
-
-      if (route.dmUserId && isChatEnabled()) {
-        // QR-/Link-Einstieg: neuen DM-Flow starten (mit Nutzer-Bestätigung).
-        import('./chat/chat-ui.js')
-          .then(({ startDmFromDeepLink }) => startDmFromDeepLink(route.dmUserId))
-          .catch((err) => {
-            console.warn('[YANTA] Could not start chat from deep link', err);
-            toast(t('app.chatLinkFailed'), 'error');
-          });
-      }
-
-      initialRouteHandled = true;
-    }
-
     else if (route.surface === 'calendar') {
       if (route.eventId) {
         openCalendarEventRoute(route.eventId, {
@@ -2932,23 +2552,6 @@ async function init() {
     const st = e.state || {};
     const route = parseAppHash();
 
-  /*
-      Chat ist eine Fullscreen-Surface wie Calendar. popstate ruft aber nur die
-      Ziel-Branch-Renderer auf; closeTransientFullscreenUiForAppRoute() feuert
-      nur bei programmatischer Navigation (yanta-app-route-change), nicht bei
-      Browser-/Geräte-Back. Ohne diesen Guard bliebe die Chat-Surface über
-      Dashboard/Note/Calendar sichtbar.
-    */
-    if (
-      state.surface === 'chat' &&
-      st.surface !== 'chat' &&
-      route.surface !== 'chat'
-    ) {
-      closeChat({
-        fromHistory: true,
-      });
-    }
-
     if (st.surface === 'calendar' || route.surface === 'calendar') {
       closeGraph();
       closeCalendarPane({ silent: true });
@@ -2964,36 +2567,6 @@ async function init() {
       } else {
         openCalendarFromHistory();
       }
-
-      return;
-    }
-
-    if (st.surface === 'chat' || route.surface === 'chat') {
-      /*
-        Also guard the runtime router, not just the boot route: a stored
-        history entry or a pasted #chat link would otherwise open a surface
-        that cannot work.
-      */
-      if (!isChatEnabled()) {
-        history.replaceState({}, '', '#dashboard');
-        showDashboard({ push: false });
-        return;
-      }
-
-      closeGraph();
-      closeCalendarPane({ silent: true });
-      closeCalendar({
-        surface: 'dashboard',
-        fromRouteChange: true,
-      });
-      hideDashboard({ push: false });
-
-      await openChat({
-        roomId: st.roomId || route.roomId || '',
-        fromHistory: true,
-        push: false,
-        replace: false,
-      });
 
       return;
     }
@@ -3557,7 +3130,6 @@ function bindEvents() {
     openPalette: () => openPalette(),
     openGraph,
     openCalendar: openCalendarRoute,
-    openChat: () => openChatRoute(),
     openSources: () => openSourcesRoute('sidebar-foot'),
     openAssistant: openAssistantSmart,
     openMore: openSidebarFootMenu,
@@ -3583,10 +3155,6 @@ function bindEvents() {
     openAssistant: () => openAssistantSmart(),
     openMore: (anchor) => openSidebarFootMenu(anchor),
   });
-
-  updateChatSidebarBadge(
-    Number(document.querySelector('.has-chat-unread')?.dataset?.chatUnreadCount || 0)
-  );
 
   // renderSidebarFootActions(
   //   $('sidebarFoot') || document.querySelector('.sidebar-foot'),
@@ -4175,8 +3743,7 @@ function handleGlobalKey(e) {
   /*
     Nur echte Tastatur-Events dürfen global navigieren. Synthetische
     KeyboardEvents (z. B. Escape-Dispatches an Excalidraw) würden sonst
-    surface-abhängige Navigation auslösen — etwa den aktiven Chat-Raum
-    schließen.
+    surface-abhängige Navigation auslösen — etwa den Kalender schließen.
   */
   if (!e.isTrusted) return;
 
@@ -4268,9 +3835,9 @@ function handleGlobalKey(e) {
   }
   else if (e.key === 'Escape') {
     /*
-      Overlays (Chat-Settings, Graph-History-Overlays, …) behandeln ESC selbst
+      Overlays (Dialoge, Graph-History-Overlays, …) behandeln ESC selbst
       über overlay-history.js. Ohne diesen Guard würde ESC zusätzlich die
-      darunterliegende Surface (z. B. das ganze Chatfenster) schließen.
+      darunterliegende Surface (z. B. den Kalender) schließen.
     */
     if (e.defaultPrevented || history.state?.yantaOverlay) return;
 
@@ -4285,24 +3852,6 @@ function handleGlobalKey(e) {
         history.back();
       } else {
         closeCalendar({ surface: 'dashboard' });
-        showDashboard({
-          folderId: state.dashboardFolderId || null,
-          push: true,
-        });
-      }
-
-      return;
-    }
-
-    if (state.surface === 'chat') {
-      // Gestufte Navigation: erst offene Konversation -> Chatliste,
-      // erst dann verlässt ein weiteres ESC die Chat-Surface.
-      if (closeActiveChatRoom()) return;
-
-      if (history.state?.surface === 'chat') {
-        history.back();
-      } else {
-        closeChat();
         showDashboard({
           folderId: state.dashboardFolderId || null,
           push: true,
@@ -4329,7 +3878,7 @@ function externalDropTarget(target) {
 
   const ownHandler = !!el.closest(
     '.cm-editor, input, textarea, select, [contenteditable=""], [contenteditable="true"], ' +
-    '.excalidraw, .yanta-ai-panel, .yanta-ai-assistant, .yanta-chat-composer, [data-own-drop]'
+    '.excalidraw, .yanta-ai-panel, .yanta-ai-assistant, [data-own-drop]'
   );
 
   const treeFolder = el.closest('.tree-folder-node[data-folder-id]');

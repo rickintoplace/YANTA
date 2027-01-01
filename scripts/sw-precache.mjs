@@ -11,7 +11,7 @@
 
   So: walk Vite's manifest from the boot roots along STATIC imports only,
   collect their files and CSS, and write the result into the worker. Dynamic
-  imports (Excalidraw, the semantic worker, chat) stay out on purpose — they
+  imports (Excalidraw, the semantic worker) stay out on purpose — they
   are large, rarely all needed, and runtime caching handles them.
 */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';

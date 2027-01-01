@@ -86,7 +86,6 @@ import { pushOverlayState, closeTopOverlay } from '../overlay-history.js';
 
 import {
   openRssItemContextMenu,
-  pickChatRoomAndSendRssItem,
 } from './rss-item-menu.js';
 
 // Registers the "New from your sources" dashboard widget (side effect).
@@ -1287,21 +1286,7 @@ async function renderReader(itemId, { fromHistory = false } = {}) {
     }
   });
 
-  const sendChat = el('button', {
-    class: 'btn iconish',
-    title: t('rss.ui.sendToChat'),
-  });
-
-  sendChat.innerHTML = lucide('send', 15);
-
-  sendChat.addEventListener('click', () => {
-    const rect = sendChat.getBoundingClientRect();
-
-    pickChatRoomAndSendRssItem(item, rect.left, rect.bottom + 4)
-      .catch((err) => console.warn('[YANTA RSS] send to chat failed', err));
-  });
-
-  saveGroup.append(star, save, append, sendChat);
+  saveGroup.append(star, save, append);
 
   actions.append(navGroup, saveGroup);
   head.append(actions);

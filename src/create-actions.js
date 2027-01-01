@@ -12,7 +12,6 @@ import {
   toast,
 } from './core.js';
 
-import { isChatEnabled } from './chat/chat-enabled.js';
 import { t } from './i18n/index.js';
 
 import {
@@ -118,17 +117,6 @@ export const CREATE_ACTIONS = [
     icon: 'rss',
     resultType: 'sources',
   },
-  /*
-    Chat entry omitted while chat is off — see chat/chat-enabled.js. The
-    action below stays so a stored shortcut cannot land on a dead id.
-  */
-  ...(isChatEnabled() ? [{
-    id: 'chat',
-    label: 'Open Chat',
-    labelKey: 'createActions.openChat',
-    icon: 'messages-square',
-    resultType: 'chat',
-  }] : []),
 ];
 
 export function isGraphVisible() {
@@ -312,22 +300,6 @@ async function openSourcesAction() {
   };
 }
 
-async function openChatAction() {
-  await closeGraphIfOpen();
-
-  // Lazy import: Chat (inkl. Matrix-SDK-Pfad) gehört nicht ins Haupt-Bundle.
-  const { openChat } = await import('./chat/chat-ui.js');
-
-  await openChat({
-    push: true,
-  });
-
-  return {
-    id: 'chat',
-    type: 'chat',
-  };
-}
-
 export async function runCreateAction(actionId, {
   folderId,
   source = 'unknown',
@@ -384,10 +356,8 @@ export async function runCreateAction(actionId, {
       return await openSourcesAction();
     }
 
-    if (actionId === 'chat') {
-      if (!isChatEnabled()) return null;
-      return await openChatAction();
-    }
+    // Shortcuts saved while YANTA had a chat.
+    if (actionId === 'chat') return null;
 
     if (actionId === 'ai') {
       window.dispatchEvent(new CustomEvent('yanta-open-ai-assistant'));

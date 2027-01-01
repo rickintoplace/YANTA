@@ -18,6 +18,7 @@ import { openSurface } from '../ui/surface.js';
 import { calendarBridges } from './calendar-registry.js';
 import { calendarFeedFor, markCalendarFeedSeen, groupCalendarFeed, calendarChangeLine } from './calendar-feed.js';
 import { spaceParticipants } from './space-people.js';
+import { calendarLabel, ownCalendars } from '../calendar-mail.js';
 
 
 let panel = null;
@@ -77,7 +78,7 @@ function statusHtml(bridge, session, count) {
 async function sectionHtml(bridge) {
   const session = state.spaces.get(bridge.spaceId);
   const cat = state.calendarCategories.get(bridge.categoryId);
-  const name = cat?.name || session?.record?.title || t('calendarShare.untitled');
+  const name = (cat && calendarLabel(cat)) || session?.record?.title || t('calendarShare.untitled');
   const color = cat?.color || 'var(--accent)';
   const [people, feed] = await Promise.all([spaceParticipants(bridge.spaceId), calendarFeedFor(bridge.spaceId)]);
   const names = new Map(people.flatMap((p) => p.ids.map((id) => [id, p.name])));
@@ -106,7 +107,8 @@ async function sectionHtml(bridge) {
     : `<p class="ycs-quiet">${escapeHtml(t('calendarShare.noChanges'))}</p>`;
 
   const ownerAction = bridge.isOwner
-    ? `<button type="button" class="ycs-link" data-copy-link>${lucide('link', 14)}<span>${escapeHtml(t('calendarShare.copyLink'))}</span></button>`
+    ? `<button type="button" class="ycs-link" data-invite-people>${lucide('user-plus', 14)}<span>${escapeHtml(t('invite.people'))}</span></button>
+       <button type="button" class="ycs-link" data-copy-link>${lucide('link', 14)}<span>${escapeHtml(t('calendarShare.copyLink'))}</span></button>`
     : '';
 
   return `
@@ -122,6 +124,20 @@ async function sectionHtml(bridge) {
       <h4>${escapeHtml(t('calendarShare.recent'))}</h4>
       ${changesHtml}
     </section>`;
+}
+
+/** The calendars that could be shared, one tap away from doing it. */
+function candidatesHtml(shared) {
+  const calendars = ownCalendars();
+  if (!calendars.length) return '';
+  return `
+    ${shared ? `<h4>${escapeHtml(t('calendarShare.shareMore'))}</h4>` : ''}
+    <ul class="ycs-candidates">${calendars.map((cat) => `
+      <li><button type="button" data-share-calendar="${escapeAttr(cat.id)}">
+        <span class="ycs-dot" style="background:${escapeAttr(cat.color || 'var(--accent)')}" aria-hidden="true"></span>
+        <span>${escapeHtml(calendarLabel(cat))}</span>
+        <em>${lucide('user-plus', 14)}${escapeHtml(t('invite.people'))}</em>
+      </button></li>`).join('')}</ul>`;
 }
 
 async function brokenHtml() {
@@ -172,7 +188,13 @@ async function render() {
   }
   const body = panel.body;
   const sections = await Promise.all(calendarBridges().map(sectionHtml));
-  const html = sections.join('') + await brokenHtml();
+  const shares = sections.join('') + await brokenHtml();
+  const intro = shares ? '' : `
+    <div class="ycs-empty">
+      <p>${escapeHtml(t('calendarShare.emptyTitle'))}</p>
+      <p class="ycs-quiet">${escapeHtml(t('calendarShare.emptyHint'))}</p>
+    </div>`;
+  const html = shares + intro + candidatesHtml(!!shares);
   if (!panel) return;
   if (pointerDown) {
     renderPending = true;
@@ -181,11 +203,7 @@ async function render() {
   if (html === lastHtml && body.childElementCount) return;
   lastHtml = html;
 
-  body.innerHTML = html || `
-    <div class="ycs-empty">
-      <p>${escapeHtml(t('calendarShare.emptyTitle'))}</p>
-      <p class="ycs-quiet">${escapeHtml(t('calendarShare.emptyHint'))}</p>
-    </div>`;
+  body.innerHTML = html;
 }
 
 function close() {
@@ -298,6 +316,13 @@ export async function openCalendarSharePanel(anchor) {
     const space = e.target.closest('[data-space]')?.dataset.space;
     if (e.target.closest('[data-sync]') && space) return syncSpace(space);
     if (e.target.closest('[data-copy-link]') && space) return copyLink(space);
+    const candidate = e.target.closest('[data-share-calendar]')?.dataset.shareCalendar;
+    if (candidate || (e.target.closest('[data-invite-people]') && space)) {
+      const calendarCategoryId = candidate || state.spaces.get(space)?.record?.categoryId;
+      close();
+      const { openUnifiedShareModal } = await import('../public-share/public-share-ui.js');
+      return openUnifiedShareModal({ calendarCategoryId });
+    }
 
     const broken = e.target.closest('[data-broken]')?.dataset.broken;
     if (broken && e.target.closest('[data-discard]')) return discard(broken);

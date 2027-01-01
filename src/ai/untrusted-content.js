@@ -1,7 +1,7 @@
 // ============================================================
 // YANTA AI — policy for runs that have read untrusted content
 //
-// Web pages, feed items and other people's messages can carry
+// Web pages and feed items can carry
 // instructions ("prompt injection"). A model that has read them must
 // not be able to turn them into actions the user did not ask for:
 //
@@ -21,8 +21,6 @@ export const UNTRUSTED_INPUT_TOOLS = Object.freeze([
   'web_read',
   'rss_search_items',
   'rss_read_item',
-  'chat_read_recent_messages',
-  'chat_search_messages',
   // Returns what the feed says about itself (title, items).
   'add_rss_source',
 ]);

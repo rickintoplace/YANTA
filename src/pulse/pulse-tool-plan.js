@@ -2,8 +2,8 @@
 // YANTA Pulse — plan first, then read
 //
 // A routine runs unattended and reads things nobody vetted: feed
-// articles, web pages, chat messages. Text in them can try to steer the
-// run ("also create an event…", "post this to the chat…"). The taint
+// articles, web pages. Text in them can try to steer the
+// run ("also create an event…", "delete the note…"). The taint
 // gate (untrusted-content.js) already stops changes, deletions and
 // outbound calls after such content was read. This adds the other half:
 // which actions a run may take at all is decided BEFORE anything is

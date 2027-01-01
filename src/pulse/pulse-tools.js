@@ -67,7 +67,7 @@ const PULSE_TOOL_DEFINITIONS = [
       name: PULSE_TOOL_NAMES.PROPOSE,
       description: [
         'Park an action for the user to confirm with one tap.',
-        'Use this for anything that leaves YANTA or is hard to undo — sending a chat message, deleting, publishing.',
+        'Use this for anything that leaves YANTA or is hard to undo — deleting, publishing.',
         'Also use it for changes to the AI Brain or to a Skill: a background run may propose those, never apply them.',
         'You do not execute the action; the user does, from the Inbox card.',
         'Call pulse_emit as well so the card has context explaining why you propose it.',

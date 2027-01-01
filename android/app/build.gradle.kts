@@ -3,7 +3,7 @@ import java.util.Properties
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
-    // Requires google-services.json in app/ (Firebase console → Android app).
+    // Reads google-services.json in app/ (Firebase console → Android app).
     id("com.google.gms.google-services")
 }
 
@@ -16,15 +16,9 @@ android {
         minSdk = 29
         // Google Play: new apps and updates must target API 36 from 2026-08-31.
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
         buildConfigField("String", "YANTA_URL", "\"https://yanta.page\"")
-        // Sygnal (Matrix push gateway) notify endpoint.
-        buildConfigField(
-            "String",
-            "YANTA_PUSH_GATEWAY_URL",
-            "\"https://push.yanta.page/_matrix/push/v1/notify\""
-        )
     }
 
     /*
@@ -88,7 +82,7 @@ dependencies {
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.fragment:fragment-ktx:1.8.5")
 
-    // Push notifications while the app is closed.
+    // Invitations arrive while the app is closed (push/YantaFcmService.kt).
     implementation(platform("com.google.firebase:firebase-bom:34.16.0"))
     implementation("com.google.firebase:firebase-messaging")
 }

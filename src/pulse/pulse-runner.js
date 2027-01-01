@@ -398,13 +398,13 @@ export async function runRoutine(routine, {
 
   /*
     Nobody watches a run, so after it has read untrusted content (feeds,
-    the web, messages — new-article headlines arrive in the prompt itself)
+    the web — new-article headlines arrive in the prompt itself)
     it may still create things but not change, delete or send: those go
     through pulse_propose, where the user sees them first.
   */
   const taint = createTaintTracker([routine.markdown]);
 
-  if (sensors.signals?.[PULSE_EVENTS.RSS_NEW] || sensors.signals?.[PULSE_EVENTS.CHAT_UNREAD]) {
+  if (sensors.signals?.[PULSE_EVENTS.RSS_NEW]) {
     taint.tainted = true;
     taint.taintedBy.add('sensors');
   }

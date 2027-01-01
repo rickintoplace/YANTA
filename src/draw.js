@@ -690,7 +690,7 @@ function libraryNameFromUrl(rawUrl) {
   Imports an Excalidraw library (.excalidrawlib) from its URL into the Personal
   Library. Fetched via the YANTA Cloud proxy (CSP + privacy). New items are
   merged (deduped by id) and tagged with their source library so the image
-  modal and Chat sticker picker can group them.
+  modal can group them.
 
   An optional `confirm({ sourceName, count })` hook runs after the library is
   fetched (so it can show the real name/count) and before anything is stored;
@@ -821,16 +821,6 @@ export function listDrawLibraryItems() {
   return normalizeDrawLibraryItems(drawLibraryItems).map(structuredCloneSafe);
 }
 
-/**
- * Like listDrawLibraryItems(), but loads the persisted library first.
- * Required for consumers (e.g. Chat stickers) that run before any
- * drawing UI touched the library this session.
- */
-export async function listDrawLibraryItemsAsync() {
-  await loadDrawLibraryItemsFromSettings();
-  return listDrawLibraryItems();
-}
-
 export async function insertDrawLibraryItemIntoCurrent(itemId) {
   if (!state.currentNoteId) {
     toast(t('draw.openNoteFirst'), 'error');
@@ -915,37 +905,6 @@ export async function drawLibraryItemThumbnailUrl(itemId) {
   } catch {
     return '';
   }
-}
-
-/**
- * Exports a Personal Library item as a transparent PNG blob.
- * Used by Chat to send library drawings as stickers.
- */
-export async function drawLibraryItemPngBlob(itemId, {
-  maxSize = 512,
-} = {}) {
-  await loadDrawLibraryItemsFromSettings();
-
-  const item = drawLibraryItems.find((x) => String(x.id) === String(itemId));
-  if (!item) return null;
-
-  const { exportToBlob } = await loadExcalidraw();
-
-  if (typeof exportToBlob !== 'function') {
-    throw new Error('Excalidraw exportToBlob is not available.');
-  }
-
-  return exportToBlob({
-    elements: item.elements || [],
-    appState: {
-      // Transparent background: stickers float over chat bubbles.
-      exportBackground: false,
-    },
-    files: item.files || {},
-    mimeType: 'image/png',
-    exportPadding: 12,
-    maxWidthOrHeight: Math.max(64, Number(maxSize) || 512),
-  });
 }
 
 function unmountInlineHost(inlineHost, { keepCard = false } = {}) {
@@ -6215,64 +6174,6 @@ async function exportDrawingWebp(noteId, drawingId) {
   const name = `${drawingExportBaseName(noteId, drawingId)}.webp`;
 
   downloadBlob(blob, name);
-}
-
-/**
- * Exports a drawing as PNG Blob for Chat embeds.
- *
- * Warum:
- * YANTA Chat Drawings are sent as normal Matrix m.image first, so every
- * Matrix client can display them. The following YANTA embed event only adds
- * metadata/actions for YANTA clients.
- */
-export async function exportDrawingPngBlob({
-  noteId,
-  drawingId,
-} = {}) {
-  try {
-    const id = String(drawingId || '').trim();
-    const nId = String(noteId || '').trim();
-
-    if (!nId || !id) {
-      throw new Error('noteId and drawingId are required.');
-    }
-
-    const drawing = getDrawing(nId, id);
-
-    if (!drawing) {
-      throw new Error('Drawing not found.');
-    }
-
-    const { exportToBlob } = await loadExcalidraw();
-
-    if (typeof exportToBlob !== 'function') {
-      throw new Error('PNG export unavailable in this Excalidraw build.');
-    }
-
-    const blob = await exportToBlob({
-      elements: liveDrawingElements(drawing),
-      appState: {
-        ...cleanAppState(drawing.appState || {}),
-        exportBackground: true,
-        viewBackgroundColor:
-          currentExcalidrawTheme() === 'dark'
-            ? '#121212'
-            : '#ffffff',
-      },
-      files: drawing.files || {},
-      mimeType: 'image/png',
-    });
-
-    if (!(blob instanceof Blob) || !blob.size) {
-      throw new Error('Drawing PNG export returned an empty blob.');
-    }
-
-    return blob;
-  } catch (err) {
-    console.warn('[YANTA Draw] PNG blob export failed', err);
-    toast(t('draw.export.failed'), 'error');
-    throw err;
-  }
 }
 
 async function exportDrawingPdf(noteId, drawingId) {

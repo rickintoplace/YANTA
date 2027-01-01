@@ -120,7 +120,7 @@ function markedSurface() {
 }
 
 /**
- * Every full-screen surface in YANTA — chat, AI, graph, modals, palette —
+ * Every full-screen surface in YANTA — AI, graph, modals, palette —
  * is a sibling of the app shell on <body>, layered by z-index. So the one
  * the user sees on top is simply the last of those that is visible.
  */

@@ -47,6 +47,7 @@ import {
   vaultCalendarCategoriesMap,
   vaultRssFeedsMap,
   vaultEventGroupsMap,
+  vaultInvitesMap,
   vaultSpacesMap,
   vaultDevicesMap,
   vaultSettingsMap,
@@ -545,6 +546,7 @@ export async function sync2LocalVaultContentFingerprint() {
     rssFeeds: {},
     spaces: {},
     eventGroups: {},
+    invites: {},
     tombstones: {},
     settings: {},
   };
@@ -590,6 +592,10 @@ export async function sync2LocalVaultContentFingerprint() {
 
     for (const [id, group] of vaultEventGroupsMap()) {
       snapshot.eventGroups[id] = stripVolatileVaultFingerprintFields(group);
+    }
+
+    for (const [id, invite] of vaultInvitesMap()) {
+      snapshot.invites[id] = stripVolatileVaultFingerprintFields(invite);
     }
 
     for (const [id, tombstone] of vaultTombstonesMap()) {
@@ -3780,7 +3786,7 @@ export class Sync2AppEngine {
 
     Announces arrivals rather than mounting them here: mounting belongs to
     the spaces layer, and pulling it into the sync engine would tie the
-    engine to the whole space/Matrix stack.
+    engine to the whole space stack.
   */
   async persistVaultSpacesToLocalStore() {
     const records = vaultSpacesMap();

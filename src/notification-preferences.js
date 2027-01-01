@@ -1,17 +1,14 @@
 // ============================================================
 // YANTA — Notification preferences (device-local)
 //
-// Per-device switches for what THIS device shows: chat messages and
-// calendar reminders. Kept in localStorage (not synced) because each
+// Per-device switch for what THIS device shows: calendar reminders. Kept in localStorage (not synced) because each
 // device decides for itself what it surfaces — a desktop and a phone
 // legitimately want different delivery.
 //
-// Native Android has its own OS-level channels, so these gates apply to
-// the web delivery paths (chat web notifications + the desktop calendar
-// reminder scheduler).
+// Native Android has its own OS-level channels, so this gate applies to
+// the web delivery path (the desktop calendar reminder scheduler).
 // ============================================================
 
-const CHAT_KEY = 'yanta.notifications.chat.enabled.v1';
 const CALENDAR_KEY = 'yanta.notifications.calendar.enabled.v1';
 
 const CHANGED_EVENT = 'yanta-notification-prefs-changed';
@@ -34,16 +31,8 @@ function writeBool(key, value) {
   window.dispatchEvent(new CustomEvent(CHANGED_EVENT));
 }
 
-export function chatNotificationsEnabled() {
-  return readBool(CHAT_KEY, true);
-}
-
 export function calendarNotificationsEnabled() {
   return readBool(CALENDAR_KEY, true);
-}
-
-export function setChatNotificationsEnabled(value) {
-  writeBool(CHAT_KEY, value);
 }
 
 export function setCalendarNotificationsEnabled(value) {

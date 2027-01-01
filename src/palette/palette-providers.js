@@ -5,12 +5,11 @@
 //
 //   collectInstant()   pure in-memory reads (notes, folders, events,
 //                      commands). Safe to run on every keystroke.
-//   collectDeferred()  IndexedDB / worker backed (chat messages, semantic
-//                      matches). Debounced, streamed in as each resolves.
+//   collectDeferred()  IndexedDB / worker backed (semantic matches). Debounced, streamed in as each resolves.
 //
 // Providers only *find* things. Loading a heavy feature module is deferred
 // to the moment an item is actually accepted, so typing never pulls in
-// calendar.js or the Matrix stack.
+// calendar.js.
 // ============================================================
 
 import { state } from '../core.js';
@@ -36,7 +35,6 @@ export const GROUPS = [
   { id: 'commands', labelKey: 'palette.group.commands' },
   { id: 'folders', labelKey: 'palette.group.folders' },
   { id: 'events', labelKey: 'palette.group.events' },
-  { id: 'messages', labelKey: 'palette.group.messages' },
   { id: 'related', labelKey: 'palette.group.related' },
 ];
 
@@ -47,7 +45,6 @@ const LIMIT = {
   commands: 8,
   folders: 4,
   events: 5,
-  messages: 5,
   related: 4,
 };
 
@@ -278,7 +275,7 @@ export function collectInstant({ query, tokens, scope }) {
 /**
  * Slow results. Each provider streams into `onGroup(groupId, items)` as soon
  * as it resolves; `signal` aborts everything once the query moves on.
- * Failures stay local to their provider — a missing chat index must never
+ * Failures stay local to their provider — a missing semantic index must never
  * break note search.
  */
 export async function collectDeferred({ query, exclude, onGroup, signal }) {
@@ -288,25 +285,6 @@ export async function collectDeferred({ query, exclude, onGroup, signal }) {
   const live = () => !signal.aborted;
 
   await Promise.allSettled([
-    (async () => {
-      const { searchChatMessages } = await import('../chat/chat-search.js');
-      const rows = await searchChatMessages(query, { limit: LIMIT.messages });
-
-      if (!live() || !rows.length) return;
-
-      onGroup('messages', rows.map((row) => ({
-        key: `message:${row.id}`,
-        group: 'messages',
-        icon: 'message-square',
-        label: row.sender || '',
-        meta: row.ts ? formatDateTime(new Date(row.ts)) : '',
-        snippet: row.snippet || '',
-        score: row.score || 0,
-        run: () =>
-          import('../chat/chat-ui.js').then((m) => m.jumpToMessageFromSearch(row)),
-      })));
-    })(),
-
     (async () => {
       const semantic = await import('../semantic/semantic-index.js');
 

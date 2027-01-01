@@ -2,7 +2,7 @@
 // YANTA — Unified palette.
 //
 // One overlay for everything findable: notes (full text), commands, folders,
-// calendar events, chat messages and semantic matches. Ctrl+P and Ctrl+O both
+// calendar events and semantic matches. Ctrl+P and Ctrl+O both
 // land here; `>` narrows to commands, the VS Code convention.
 //
 // Two-phase results keep typing instant: in-memory providers render on the

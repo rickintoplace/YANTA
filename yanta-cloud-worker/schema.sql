@@ -387,7 +387,6 @@ ON spaces(owner_user_id, updated_at);
 CREATE TABLE IF NOT EXISTS space_members (
   space_id TEXT NOT NULL,
   user_id TEXT NOT NULL,
-  matrix_user_id TEXT,
   role TEXT NOT NULL DEFAULT 'read',
   invited_by TEXT,
   created_at INTEGER NOT NULL,
@@ -412,40 +411,6 @@ CREATE TABLE IF NOT EXISTS space_link_stats (
   FOREIGN KEY(space_id) REFERENCES spaces(id)
 );
 
--- ============================================================
--- Chat / Matrix Provisioning
--- One YANTA Cloud user can claim exactly one Matrix account.
--- Localparts stay reserved after deprovisioning for future e-mail aliases.
--- ============================================================
-
-CREATE TABLE IF NOT EXISTS chat_accounts (
-  user_id TEXT PRIMARY KEY,              -- YANTA user
-  matrix_localpart TEXT NOT NULL UNIQUE, -- 'rick'
-  matrix_user_id TEXT NOT NULL UNIQUE,   -- '@rick:yanta.me'
-  created_at INTEGER NOT NULL,
-  disabled_at INTEGER,
-  FOREIGN KEY(user_id) REFERENCES users(id)
-);
-
-CREATE TABLE IF NOT EXISTS chat_reserved_names (
-  localpart TEXT PRIMARY KEY,
-  reason TEXT,
-  created_at INTEGER NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_chat_accounts_localpart
-ON chat_accounts(matrix_localpart);
-
-CREATE INDEX IF NOT EXISTS idx_chat_accounts_matrix_user_id
-ON chat_accounts(matrix_user_id);
-
-INSERT OR IGNORE INTO chat_reserved_names (localpart, reason, created_at)
-VALUES
-  ('help', 'reserved', unixepoch() * 1000),
-  ('contact', 'reserved', unixepoch() * 1000),
-  ('hello', 'reserved', unixepoch() * 1000),
-  ('team', 'reserved', unixepoch() * 1000),
-  ('office', 'reserved', unixepoch() * 1000);
 -- ============================================================
 -- Web Push (desktop background notifications)
 -- ============================================================
@@ -636,29 +601,41 @@ CREATE TABLE IF NOT EXISTS calendar_guest_answers (
   actor TEXT NOT NULL, payload TEXT NOT NULL, updated INTEGER NOT NULL,
   PRIMARY KEY(invite,actor)
 );
-CREATE TABLE IF NOT EXISTS calendar_responses (
-  scope TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
-  channel TEXT NOT NULL, actor TEXT NOT NULL, payload TEXT NOT NULL, updated INTEGER NOT NULL,
-  PRIMARY KEY(scope,channel,actor)
-);
-CREATE INDEX IF NOT EXISTS calendar_response_changes ON calendar_responses(scope,updated);
 
-CREATE TABLE IF NOT EXISTS calendar_devices (
+-- Inbox: end-to-end encrypted mail between accounts (src/inbox.js, which
+-- also creates these tables on first use). `address` is a keyed hash of the
+-- e-mail a message was sent to; `recipient` stays NULL until an account
+-- with that address exists. `known` = the recipient reacted, so the sender
+-- may learn that the account exists. `space`/`role` are set for share
+-- invitations, `joined` once accepted.
+CREATE TABLE IF NOT EXISTS inbox_keys (
   account TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   pub TEXT NOT NULL,
   seen INTEGER NOT NULL,
   PRIMARY KEY(account,pub)
 );
-CREATE TABLE IF NOT EXISTS calendar_mail (
+CREATE TABLE IF NOT EXISTS inbox_mail (
   channel TEXT PRIMARY KEY,
   sender TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  recipient TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  recipient TEXT REFERENCES users(id) ON DELETE CASCADE,
+  address TEXT,
+  space TEXT,
+  role TEXT,
   payload TEXT NOT NULL,
   revision INTEGER NOT NULL,
   answer TEXT,
   answered INTEGER,
-  archived INTEGER DEFAULT 0,
-  sender_archived INTEGER DEFAULT 0
+  known INTEGER NOT NULL DEFAULT 0,
+  joined INTEGER NOT NULL DEFAULT 0,
+  archived INTEGER NOT NULL DEFAULT 0,
+  sender_archived INTEGER NOT NULL DEFAULT 0
 );
-CREATE INDEX IF NOT EXISTS calendar_mail_recipient ON calendar_mail(recipient,revision);
-CREATE INDEX IF NOT EXISTS calendar_mail_sender ON calendar_mail(sender,answered);
+CREATE INDEX IF NOT EXISTS inbox_mail_recipient ON inbox_mail(recipient,revision);
+CREATE INDEX IF NOT EXISTS inbox_mail_sender ON inbox_mail(sender,answered);
+CREATE INDEX IF NOT EXISTS inbox_mail_address ON inbox_mail(address);
+CREATE INDEX IF NOT EXISTS inbox_mail_space ON inbox_mail(space);
+CREATE TABLE IF NOT EXISTS inbox_blocks (
+  account TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  sender TEXT NOT NULL,
+  PRIMARY KEY(account,sender)
+);

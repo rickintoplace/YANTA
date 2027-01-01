@@ -1,10 +1,9 @@
-import { mailCards, unreadMail } from '../calendar-mail.js';
 // ============================================================
 // YANTA Pulse — sidebar badge
 //
 // Unread Inbox count on the YANTA AI button. Pulse results are the AI
-// working on its own, so they belong on the AI surface — Chat stays
-// reserved for messages from actual people.
+// working on its own, so they belong on the AI surface. (Invitations count
+// on the calendar: src/inbox/inbox-badge.js.)
 //
 // The badge is a count, never a notification: it waits, it does not
 // interrupt, and it clears as soon as the Inbox has been looked at.
@@ -23,7 +22,6 @@ function injectCss() {
   const style = document.createElement('style');
   style.id = CSS_ID;
   style.textContent = `
-/* Own anchor rather than relying on the chat badge's stylesheet. */
 [data-sidebar-foot-action="ai"] {
   position: relative;
 }
@@ -63,7 +61,7 @@ function aiButtons() {
 export function renderPulseBadge(count = 0) {
   injectCss();
 
-  const n = Math.max(0, Number(count) || 0) + mailCards().filter(unreadMail).length;
+  const n = Math.max(0, Number(count) || 0);
 
   for (const button of aiButtons()) {
     let badge = button.querySelector(`:scope > .${BADGE_CLASS}`);
@@ -101,8 +99,6 @@ export function setupPulseBadge() {
     if (event.detail?.unread == null) refreshPulseBadge().catch(() => {});
     else renderPulseBadge(event.detail.unread);
   });
-
-  window.addEventListener('yanta-mail-read', () => refreshPulseBadge().catch(() => {}));
 
   // Footer actions re-render on resize; restore the badge afterwards.
   window.addEventListener('yanta-sidebar-resized', () => {

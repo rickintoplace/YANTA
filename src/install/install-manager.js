@@ -166,7 +166,7 @@ export async function requestWebNotificationPermission() {
 }
 
 /**
- * Fires a real notification through the same path chat/reminders use
+ * Fires a real notification through the same path reminders use
  * (Service Worker first, page-scoped Notification as fallback). This is
  * the fastest way to tell an OS/daemon problem apart from app logic:
  * if this shows nothing while permission is granted, the browser or
@@ -191,7 +191,7 @@ export async function sendTestNotification() {
     renotify: true,
   };
 
-  // Try the Service Worker path first (same one chat uses), but never hang
+  // Try the Service Worker path first (same one reminders use), but never hang
   // on it — a never-activating SW would otherwise swallow the whole test.
   try {
     const reg = await swRegistrationReady();

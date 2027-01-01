@@ -1,5 +1,8 @@
 import { mergeMail, queueMail } from './calendar-mail.js';
 import { defaultOrganizer } from './calendar-participation.js';
+import { findConflict } from './calendar-conflicts.js';
+import { renderInboxBadge, setupInboxBadge } from './inbox/inbox-badge.js';
+import { inboxCount, openInvitations } from './calendar-inbox-ui.js';
 import { mountParticipants } from './calendar-participant-editor.js';
 import { setupInvites } from './calendar-invites.js';
 // ============================================================
@@ -234,6 +237,8 @@ import {
   mountedSpaceEventProviderForCategory,
   spaceEventProviders,
 } from './spaces/calendar-registry.js';
+
+import { mountedCategoryId } from './spaces/space-ids.js';
 
 import { eventLinksToNote } from './spaces/shared-events.js';
 
@@ -1675,7 +1680,14 @@ function openCalendarMenu(anchor) {
     'hr',
   ] : [];
 
+  const inboxItems = inboxCount() ? [{
+    label: i18n('invite.inboxTitle'),
+    icon: 'mail',
+    action: () => openInvitations(),
+  }, 'hr'] : [];
+
   showMenu(r.left, r.bottom + 6, [
+    ...inboxItems,
     ...cycleItems,
     {
       label: i18n('calendarList.title'),
@@ -1756,6 +1768,10 @@ function renderCalendarTopbar() {
 
     <button class="icon-btn yanta-calendar-add" data-cal-add title="${escapeAttr(i18n('calendar.editor.newTitle'))}" aria-label="${escapeAttr(i18n('calendar.editor.newTitle'))}">
       ${lucide('plus', 18)}
+    </button>
+
+    <button class="icon-btn yi-toolbar" data-cal-inbox hidden title="${escapeAttr(i18n('invite.inboxTitle'))}" aria-label="${escapeAttr(i18n('invite.inboxTitle'))}">
+      ${lucide('mail', 18)}
     </button>
 
     <button class="icon-btn yanta-calendar-feed-chip" data-cal-feed title="${escapeAttr(i18n('calendarShare.title'))}" aria-label="${escapeAttr(i18n('calendarShare.title'))}">
@@ -1917,6 +1933,7 @@ function renderCalendarTopbar() {
 
   refreshCalendarFeedChip();
   refreshCalendarShareIntroBanner();
+  renderInboxBadge();
 
   bar.querySelector('[data-cal-close]')?.addEventListener('click', closeCalendarViaHistory);
 }
@@ -1924,11 +1941,10 @@ function renderCalendarTopbar() {
 // ============================================================
 // "Shared with you" intro banner
 //
-// Sharing a calendar delivers a contentless invite event; the
-// recipient's notification is therefore blank, and tapping it just
-// drops them on the calendar with no idea what changed. This banner
-// spells it out — who shared which calendar — and is dismissed per
-// space so it greets once instead of nagging.
+// A calendar that was joined (through a link, or by accepting an
+// invitation) is suddenly among the own ones. This banner spells it out —
+// who shared which calendar — and is dismissed per space so it greets once
+// instead of nagging.
 // ============================================================
 
 const CAL_SHARE_INTRO_DISMISSED_KEY = 'calendar.shareIntro.dismissed.v1';
@@ -1953,22 +1969,9 @@ function persistCalShareIntroDismissed() {
     .catch(() => {});
 }
 
-/** Best-effort friendly name for a Matrix sharer id (@alice:hs → Alice). */
-function friendlySharerName(userId) {
-  if (!userId) return i18n('calendarShare.someone');
-
-  try {
-    const client = window.yantaChatSession?.client || window.yantaMatrixClient || null;
-
-    for (const room of client?.getRooms?.() || []) {
-      const member = room.getMember?.(userId);
-      const name = member?.name || member?.rawDisplayName || member?.displayName;
-      if (name) return String(name);
-    }
-  } catch {}
-
-  const m = /^@([^:]+):/.exec(String(userId));
-  return m ? m[1] : String(userId);
+/** A name for whoever shared a space; older records carry a chat ID. */
+function friendlySharerName(invitedBy) {
+  return String(invitedBy || '').replace(/^@([^:]+):.*$/, '$1') || i18n('calendarShare.someone');
 }
 
 /** Calendars mounted from someone else's share (recipient side only). */
@@ -1983,7 +1986,7 @@ function mountedCalendarInvites() {
 
     out.push({
       spaceId: session.spaceId,
-      name: cat?.name || session.record?.title || i18n('calendarShare.untitled'),
+      name: cat ? calendarCategoryLabel(cat) : session.record?.title || i18n('calendarShare.untitled'),
       sharer: sharedOwnerNames.get(categoryId) || friendlySharerName(session.record?.invitedBy || ''),
       role: session.role,
     });
@@ -6889,11 +6892,19 @@ export function defaultCalendarCategory() {
   Only while it is untouched does it show in the app language; a calendar
   the user renamed keeps its own name.
 */
+function calendarOwnerName(cat) {
+  const session = cat.spaceId && state.spaces.get(cat.spaceId);
+  if (!session || session.role === 'owner') return '';
+  return sharedOwnerNames.get(cat.id) || friendlySharerName(session.record?.invitedBy);
+}
+
 function calendarCategoryLabel(cat) {
   if (!cat) return i18n('calendarWidget.title');
   if (cat.id === DEFAULT_CATEGORY_ID && (!cat.name || cat.name === 'General')) {
     return i18n('calendar.defaultName');
   }
+  const owner = cat.name === 'General' && calendarOwnerName(cat);
+  if (owner) return i18n('invite.share.calendarOf', { name: owner });
   return cat.name || i18n('calendarWidget.title');
 }
 
@@ -7061,7 +7072,6 @@ export function sanitizeCalendarEvent(raw) {
       copy; `startTzid` keeps the sender's zone so the event can be shown
       in its original time as well as the reader's.
     */
-    rsvpKey: typeof raw.rsvpKey === 'string' && /^[a-zA-Z0-9_-]{43}$/.test(raw.rsvpKey) ? raw.rsvpKey : undefined,
     organizer: normalizeCalendarParticipant(raw.organizer) || undefined,
     attendees: normalizeCalendarAttendees(raw.attendees),
     sequence: Number.isFinite(Number(raw.sequence)) ? Number(raw.sequence) : undefined,
@@ -7134,7 +7144,7 @@ function memberShareForCategory(categoryId) {
     for (const [spaceId, record] of vaultSpacesMap()) {
       if (tombstones.has(spaceId)) continue;
       if (record?.sourceType !== 'calendar' || record.role === 'owner') continue;
-      if (record.categoryId === id) return record;
+      if (mountedCategoryId(record.categoryId, spaceId) === id) return record;
     }
   } catch {}
 
@@ -8011,7 +8021,7 @@ export function createCalendarEventsFromDrafts(drafts = []) {
     for (const draft of drafts) {
       const ev = putCalendarEvent({
         title: draft.title || 'Untitled event',
-        organizer: defaultOrganizer(ownUserName),
+        organizer: defaultOrganizer(),
         // All-day drafts already start at local midnight, like the editor's.
         start: draft.start,
         end: draft.end || null,
@@ -9766,7 +9776,10 @@ function buildFullCalendarEventsForRange(start, end) {
     const cat = categoryForEvent(ev);
 
     if (cat.visible === false) continue;
-    if (ev.mailStatus === 'declined' || (ev.status === 'cancelled' && !ev.mailStatus)) continue;
+    if (ev.status === 'cancelled' && !ev.mailStatus) continue;
+    // An invitation I declined is gone, but single dates of it may not be.
+    const attending = (entry) => entry.mailStatus !== 'declined';
+    if (!hasRecurrence(ev) && !attending(ev)) continue;
     // One entry for an event in several calendars.
     if (groupPlan.hidden.has(ev.id)) continue;
     // Drawn as the cycle layer on the days, not as entries.
@@ -9774,7 +9787,7 @@ function buildFullCalendarEventsForRange(start, end) {
 
     if (hasRecurrence(ev)) {
       for (const occurrence of expandRecurringEvent(ev, start, end)) {
-        out.push(fullCalendarEventFromYanta(occurrence));
+        if (attending(occurrence)) out.push(fullCalendarEventFromYanta(occurrence));
       }
 
       continue;
@@ -9938,13 +9951,13 @@ export function expandedCalendarRawEventsForRange(start, end, {
     const groupPlan = groupDisplayPlan((ev) => ev.status !== 'cancelled');
 
     for (const ev of state.calendarEvents.values()) {
-      if (ev.status === 'cancelled' || ev.mailStatus === 'declined') continue;
+      if (ev.status === 'cancelled') continue;
       if (groupPlan.hidden.has(ev.id)) continue;
       if (!includeCycleEntries && isCycleEntryEvent(ev)) continue;
 
       if (hasRecurrence(ev)) {
-        out.push(...expandRecurringEvent(ev, start, end));
-      } else {
+        out.push(...expandRecurringEvent(ev, start, end).filter((entry) => entry.mailStatus !== 'declined'));
+      } else if (ev.mailStatus !== 'declined') {
         out.push(ev);
       }
     }
@@ -12346,7 +12359,7 @@ function calendarDisplayName(cat, all = [...state.calendarCategories.values()]) 
   const rawName = cat?.name || 'Calendar';
   const name = calendarCategoryLabel(cat);
   const twin = all.some((other) => other.id !== cat.id && normName(other.name) === normName(rawName));
-  if (!twin) return name;
+  if (!twin || name !== rawName && cat.spaceId) return name;
   if (cat.spaceId && !calendarBridgeForCategory(cat.id)?.isOwner) {
     const owner = sharedOwnerNames.get(cat.id);
     return owner ? i18n('calendarShare.sharedBy', { name, owner }) : i18n('calendarShare.sharedWithYou', { name });
@@ -12376,8 +12389,10 @@ function categoryOptionsHtml(selectedId) {
 */
 function openReadOnlyPeek(ev, anchor = null) {
   import('./calendar-peek.js').then(({ openCalendarPeek }) => openCalendarPeek(ev, anchor, {
+    calendarName: calendarCategoryLabel(state.calendarCategories.get(ev.categoryId)),
     // A copy in an own calendar: to change it, or to be reminded.
-    onCopy: (e) => openNewCalendarEvent({
+    // An accepted invitation already is in the calendar.
+    onCopy: ev.mailOnly ? null : (e) => openNewCalendarEvent({
       title: e.title,
       start: e.allDay ? fromLocalInput(String(e.start).slice(0, 10), true) : e.start,
       end: e.allDay
@@ -12557,7 +12572,7 @@ const PERSPECTIVE_IGNORE_LIMIT = 2;
 const PERSPECTIVE_PAUSE_MS = 900;
 
 let ownUserName = '';
-store.settings.get('userName', '').then((name) => { ownUserName = String(name || '').trim(); }).catch(() => {});
+store.settings.get('user.displayName', '').then((name) => { ownUserName = String(name || '').trim(); }).catch(() => {});
 
 function perspectiveIgnoredCount() {
   try {
@@ -12656,7 +12671,22 @@ function setupPerspectiveHint(modal, { categoryOf, othersText = false }) {
   };
 }
 
-function openEventEditor(input = {}) {
+/*
+  A tap on a phone names an occurrence by its id alone. Without its own
+  dates every date of a series would open as the first one.
+*/
+function withOccurrenceFields(input) {
+  const { isOccurrence, masterId, occurrenceKey } = parseOccurrenceId(input.id || '');
+  const master = isOccurrence && !input.start && state.calendarEvents.get(masterId);
+  if (!master) return input;
+  const day = Date.parse(occurrenceKey);
+  const found = Number.isFinite(day) &&
+    expandRecurringEvent(master, new Date(day - 86400000), new Date(day + 2 * 86400000)).find((o) => o.occurrenceKey === occurrenceKey);
+  return { ...(found || {}), recurrenceMasterId: masterId, occurrenceKey, recurrenceOccurrence: true, ...input };
+}
+
+function openEventEditor(request = {}) {
+  const input = withOccurrenceFields(request);
   registerCalendarEventOverlayRoute();
 
   // View-only entries never reach the editor, whichever way they come in
@@ -12764,7 +12794,6 @@ function openEventEditor(input = {}) {
       them — and the UID with them — the next time the event was saved.
     */
     externalUid: sourceForEditor?.externalUid || input.externalUid || '',
-    rsvpKey: sourceForEditor?.rsvpKey,
     organizer: sourceForEditor?.organizer || input.organizer || undefined,
     attendees: sourceForEditor?.attendees || input.attendees || [],
     sequence: sourceForEditor?.sequence ?? input.sequence,
@@ -13148,7 +13177,10 @@ function openEventEditor(input = {}) {
 
   const participantEditor = markdownRef ? null : mountParticipants(
     modal.querySelector('[data-participant-editor]'), ev,
-    { category: categorySelect, creating: !editingExisting, suggested: input.suggestedAttendees }
+    {
+      category: categorySelect, creating: !editingExisting, suggested: input.suggestedAttendees,
+      save: () => saveButton.click(),
+    }
   );
 
   const updateSharedBanner = () => {
@@ -13339,15 +13371,7 @@ function openEventEditor(input = {}) {
       // Debounce the overlap check while the user types date segments.
       conflictTimer = setTimeout(() => {
         if (!warning.isConnected || modal.hidden) return;
-        const start = Date.parse(startIso);
-        const end = Date.parse(endIso);
-        const conflict = [...state.calendarEvents.values()].find(other => {
-          if (other.allDay || other.status === 'cancelled' || other.id === (ev.recurrenceMasterId || ev.id)) return false;
-          if (state.calendarCategories.get(other.categoryId)?.visible === false) return false;
-          const entries = hasRecurrence(other) ? expandRecurringEvent(other, new Date(start), new Date(end)) : [other];
-          return entries.some(o => o.status !== 'cancelled' && Date.parse(o.start) < end &&
-            (o.end ? Date.parse(o.end) : Date.parse(o.start) + 1800000) > start);
-        });
+        const conflict = findConflict({ start: startIso, end: endIso, ignore: ev.recurrenceMasterId || ev.id });
         if (conflict) {
           warning.hidden = false;
           warning.textContent = i18n('invite.conflict', { title: conflict.title });
@@ -13655,13 +13679,17 @@ function openEventEditor(input = {}) {
 
   const saveButton = modal.querySelector('[data-action="save"]');
   const saveDraft = async () => {
+    // An address that was typed but not confirmed is meant all the same.
+    if (participantEditor && !participantEditor.commit()) return;
+
     const patch = readPatchFromModal();
     if (!validatePatch(patch)) return;
 
     perspectiveHint?.saved();
 
     const finish = saved => {
-      queueMail(saved, false, true);
+      const invite = participantEditor?.invited() || [];
+      queueMail(saved, { invite });
       if (participantEditor?.inviteAfterSave()) {
         swapOverlay('calendar-invites', {
           from: closeEventModal,
@@ -13669,7 +13697,9 @@ function openEventEditor(input = {}) {
         });
       } else {
         closeEventModal();
+        if (invite.length) return i18n('invite.sent', { count: invite.length });
       }
+      return '';
     };
     const prepare = async () => {
       if (!patch.noteId && modal.querySelector('[data-field="createNote"]')?.checked) {
@@ -13682,8 +13712,7 @@ function openEventEditor(input = {}) {
       const saved = await saveRecurringOccurrencePatch(ev, patch, prepare);
 
       if (saved) {
-        finish(saved);
-        toast(i18n('calendar.toast.seriesUpdated'), 'success');
+        toast(finish(saved) || i18n('calendar.toast.seriesUpdated'), 'success');
       }
 
       return;
@@ -13739,8 +13768,7 @@ function openEventEditor(input = {}) {
     if (saved && groupPlan) saveCalendarGroup(saved, groupPlan);
 
     if (saved) {
-      finish(saved);
-      toast(i18n('calendar.toast.saved'), 'success');
+      toast(finish(saved) || i18n('calendar.toast.saved'), 'success');
     }
   };
   saveButton.addEventListener('click', async () => {
@@ -14956,6 +14984,7 @@ export function setupCalendarVaultBridge() {
     scheduleCalendarRender();
   });
   setupInvites(openCalendarEvent);
+  setupInboxBadge();
 
   // Personal overlays (shared-calendar colors, default reminders) are
   // needed synchronously by render paths — hydrate the cache early.

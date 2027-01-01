@@ -19,7 +19,6 @@ enum class QuickAction(
     CAPTURE("capture", R.drawable.ic_widget_capture, R.string.widget_action_capture),
     NOTE("note", R.drawable.ic_widget_note, R.string.widget_action_note),
     EVENT("event", R.drawable.ic_widget_event, R.string.widget_action_event),
-    CHAT("chat", R.drawable.ic_widget_chat, R.string.widget_action_chat),
     AI("ai", R.drawable.ic_widget_ai, R.string.widget_action_ai),
     SOURCES("rss", R.drawable.ic_widget_rss, R.string.widget_action_sources),
     CHECKLIST("list", R.drawable.ic_widget_checklist, R.string.widget_action_checklist),
@@ -29,7 +28,7 @@ enum class QuickAction(
 
     companion object {
         /** Fastest-path actions first; the rest stay one tap away in the picker. */
-        val DEFAULT = listOf(CAPTURE, NOTE, EVENT, CHAT, AI, SOURCES)
+        val DEFAULT = listOf(CAPTURE, NOTE, EVENT, AI, SOURCES, CHECKLIST)
 
         fun fromId(id: String?): QuickAction? = entries.firstOrNull { it.id == id }
     }
@@ -51,7 +50,7 @@ object QuickCreateSettings {
     fun actions(context: Context, widgetId: Int): List<QuickAction> =
         storedActions(context, widgetId) ?: QuickAction.DEFAULT
 
-    /** Null while the widget has never been configured. */
+    /** Null while the widget has never been configured. Ids of retired actions are skipped. */
     fun storedActions(context: Context, widgetId: Int): List<QuickAction>? =
         prefs(context).getString(KEY_ACTIONS + widgetId, null)
             ?.split(SEPARATOR)

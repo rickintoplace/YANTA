@@ -58,6 +58,7 @@ import {
   destroySpacePeopleDoc,
   recordSpaceActivity,
 } from './space-people.js';
+import { peekOwnIdentity } from './space-identity.js';
 
 const POLL_INTERVAL_MS = 60_000;
 // While the poke channel is up, every remote change announces itself; the
@@ -145,17 +146,6 @@ export async function apiListSpaceMembers(spaceId) {
   // The owner's own aliases ride along (see publishSpaceRoster).
   members.owner = json.owner || null;
   return members;
-}
-
-export async function apiAddSpaceMember(spaceId, { matrixUserId, role }) {
-  const res = await fetchWithRetry(apiUrl(`/api/spaces/${encodeURIComponent(spaceId)}/members`), {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ matrixUserId, role }),
-  }, { label: 'Add member' });
-
-  return apiJson(res, 'Could not add member');
 }
 
 export async function apiRemoveSpaceMember(spaceId, userId) {
@@ -401,7 +391,7 @@ async function mountSpace(record) {
       await provider.connect();
 
       try {
-        const me = await store.settings.get('userName', 'Anonymous');
+        const me = peekOwnIdentity() || 'Anonymous';
         const color = await store.settings.get('userColor', await randomColor());
         provider.awareness.setLocalStateField('user', { name: me, color });
       } catch {}
@@ -806,6 +796,10 @@ export async function stopSpaceShare(spaceId, { silent = false } = {}) {
   const session = state.spaces.get(spaceId);
   const record = session?.record || await store.spaces.get(spaceId);
 
+  // While the server still knows the space: whoever has an open offer or
+  // uses it now is told. (Dynamic: space-invites builds on this module.)
+  await import('./space-invites.js').then((m) => m.withdrawOffers(spaceId)).catch(() => {});
+
   unmountSpace(spaceId);
 
   if (record) {
@@ -837,8 +831,8 @@ export async function stopSpaceShare(spaceId, { silent = false } = {}) {
  * writer secret, epoch bump. Removed writers keep nothing usable —
  * the server rejects their old token and the WebRTC room moves.
  *
- * Key re-delivery to remaining write members is the caller's job
- * (send a fresh invite bundle per member via space-matrix).
+ * Handing the new keys to the remaining write members is the caller's job
+ * (see renewWriteAccess in space-invites.js).
  */
 export async function rotateSpaceWriteAccess(spaceId) {
   const session = state.spaces.get(spaceId);
@@ -990,8 +984,8 @@ async function ensurePlaceholderNote(record, title = '') {
 }
 
 /**
- * Mount a space from a key bundle delivered over E2EE Matrix
- * (me.yanta.space.invite.v1). The server's member row is the
+ * Mount a space from the key bundle of an accepted invitation
+ * (space-invites.js). The server's member row is the
  * authoritative role; the bundle only carries key material.
  */
 export async function mountSpaceFromInvite({
@@ -1091,6 +1085,10 @@ export async function leaveSpace(spaceId) {
   unmountSpace(spaceId);
 
   if (!record) return;
+
+  if (record.role !== 'owner') {
+    import('./space-invites.js').then((m) => m.returnAccess(spaceId)).catch(() => {});
+  }
 
   try {
     await store.settings.set(`space.${spaceId}.state`, null);

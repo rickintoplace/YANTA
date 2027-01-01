@@ -3,7 +3,7 @@
 //
 // The interconnect hub for a source item: right-click (desktop) or
 // long-press (Android fires contextmenu natively) offers everything
-// the rest of YANTA can do with an article — notes, chat, star,
+// the rest of YANTA can do with an article — notes, star,
 // read state, archive.
 // ============================================================
 
@@ -17,7 +17,6 @@ import {
   toggleRssItemStar,
   markRssItemRead,
   archiveRssItem,
-  sendRssItemAsChatEmbedAction,
 } from './rss-actions.js';
 
 async function menuAt(x, y, items) {
@@ -36,55 +35,6 @@ function guarded(fn, failMessage) {
       toast(err?.message || failMessage, 'error');
     }
   };
-}
-
-/**
- * Second-level menu: pick a chat and send the item as a source embed.
- */
-export async function pickChatRoomAndSendRssItem(item, x, y) {
-  let client = null;
-
-  try {
-    const { resolveMatrixClient } = await import('../chat/chat-actions.js');
-    client = await resolveMatrixClient();
-  } catch {}
-
-  if (!client) {
-    toast(t('rss.menu.chatNotConnected'), 'error');
-    return;
-  }
-
-  const rooms = (client.getVisibleRooms?.() || client.getRooms?.() || [])
-    .filter((room) => room.getMyMembership?.() === 'join')
-    .sort((a, b) =>
-      (b.getLastActiveTimestamp?.() || 0) - (a.getLastActiveTimestamp?.() || 0)
-    )
-    .slice(0, 14);
-
-  if (!rooms.length) {
-    toast(t('rss.menu.noChats'), 'error');
-    return;
-  }
-
-  await menuAt(x, y, [
-    {
-      label: t('rss.menu.sendTo', { title: (item.title || t('note.untitled')).slice(0, 40) }),
-      disabled: true,
-      meta: true,
-    },
-    'hr',
-    ...rooms.map((room) => ({
-      label: room.name || t('rss.menu.chatFallback'),
-      icon: 'message-circle',
-      action: guarded(
-        () => sendRssItemAsChatEmbedAction({
-          itemId: item.id,
-          roomId: room.roomId,
-        }),
-        t('rss.menu.sendFailed')
-      ),
-    })),
-  ]);
 }
 
 export async function openRssItemContextMenu({
@@ -138,11 +88,6 @@ export async function openRssItemContextMenu({
       label: t('rss.menu.appendToNote'),
       icon: 'list-plus',
       action: guarded(() => appendRssItemToCurrentNote(item.id), t('rss.menu.appendFailed')),
-    },
-    {
-      label: t('rss.menu.sendToChat'),
-      icon: 'send',
-      action: () => pickChatRoomAndSendRssItem(item, x, y),
     },
     'hr',
     {

@@ -65,6 +65,7 @@ export async function wipeThisDevice({ syncFirst = true, leave = true } = {}) {
     const { apiFetch, cloudLogout } = await import('../cloud/cloud-api.js');
     await leaveCloudVault(apiFetch, { leave });
     await cloudLogout();
+    window.YantaAndroid?.disablePush?.();
   } catch {}
 
   // Every database this origin created (notes, Y.Docs, sync state, feeds, chat, embeddings …).

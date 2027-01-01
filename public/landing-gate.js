@@ -58,7 +58,7 @@
     // Explicit app entry: the landing CTA, the manifest start_url, share target.
     if (params.has('app') || params.has('share-target')) return false;
 
-    // Deep links carry their payload in the fragment (#chat-dm, #addLibrary,
+    // Deep links carry their payload in the fragment (#addLibrary,
     // share keys, slides-remote). Those are always app entries.
     if (location.hash && location.hash !== '#') return false;
 

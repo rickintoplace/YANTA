@@ -239,7 +239,7 @@ export function renderSharedFolderContext(folderId) {
 
 /**
  * Bring the strips of already-rendered cards up to date. Roster and
- * activity arrive asynchronously (first pull, chat login, a collaborator
+ * activity arrive asynchronously (first pull, a collaborator
  * typing), and a full dashboard render would throw away scroll position,
  * hydrated previews and any running animation.
  */

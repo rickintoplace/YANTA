@@ -24,7 +24,8 @@
   on/off settings are kept.
 */
 export const FORMER_CATALOG_BODIES = {
-  'birthday-watch': new Set(['1p58887']),
+  'birthday-watch': new Set(['1p58887', '1lc3ym9']),
+  'meeting-prep': new Set(['wegupl']),
 };
 
 export const PULSE_CATEGORIES = Object.freeze({
@@ -115,9 +116,8 @@ export const PULSE_CATALOG = [
     procedure: [
       '1. Call `search_events` with range "today" and find the event starting soonest.',
       '2. Use `semantic_search_notes` on its title and attendees for related notes and past decisions.',
-      '3. If the attendees appear in chats, use `chat_search_messages` for the last relevant exchange.',
-      '4. Call `pulse_emit`: what this is about, what was decided last time, and any open question.',
-      '5. Reference concrete notes with {{note:NOTE_ID}} so they are one tap away.',
+      '3. Call `pulse_emit`: what this is about, what was decided last time, and any open question.',
+      '4. Reference concrete notes with {{note:NOTE_ID}} so they are one tap away.',
     ].join('\n'),
     silentWhen: [
       '- No event starts within the hour.',
@@ -198,7 +198,7 @@ export const PULSE_CATALOG = [
       '3. Drop every occasion marked `alreadyReported`: it was already reported, and once is enough.',
       '4. For each remaining person, use `semantic_search_notes` for anything you know about them.',
       '5. Call `pulse_emit` with the date, the person, and one concrete idea grounded in those notes. Do not mention occasions you dropped, not even as a side note.',
-      '6. If a message would be the right move, use `pulse_propose` with `chat_send_message` and a draft — never send it yourself.',
+      '6. If a message would be the right move, put a short draft of it in the card for the user to copy.',
     ].join('\n'),
     silentWhen: [
       '- No new occasion is coming up in the next seven days.',

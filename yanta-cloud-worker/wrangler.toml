@@ -19,19 +19,6 @@ COOKIE_NAME = "yanta_cloud_session"
 COOKIE_DOMAIN = ""
 OPENROUTER_SITE_URL = "https://yanta.page"
 OPENROUTER_APP_TITLE = "YANTA"
-# Matrix / Chat
-# Public homeserver URL used by clients and the Worker.
-MATRIX_HS_URL = "https://matrix.yanta.me"
-
-# Server name used in Matrix IDs: @rick:yanta.me
-MATRIX_SERVER_NAME = "yanta.me"
-
-# Optional: set to "1" if /register/available is not exposed by the HS.
-MATRIX_SKIP_AVAILABLE_CHECK = "0"
-
-# Matrix admin room the Worker posts deactivation commands into.
-MATRIX_ADMIN_ROOM_ID = "!RG0NROW79OwcCWkdYp:yanta.me"
-MATRIX_ADMIN_DEACTIVATE_COMMAND = "!admin users deactivate {userId}"
 
 # ---- Billing (Paddle) ----
 PADDLE_ENVIRONMENT = "live"
@@ -59,9 +46,11 @@ RSS_FEED_MAX_ITEMS = "20"
 # VAPID_PRIVATE_KEY` (JWK JSON). Generate both with scripts/gen-vapid.mjs.
 VAPID_SUBJECT = "mailto:rick@yanta.page"
 VAPID_PUBLIC_KEY = "BNai7PuwggIL7_0ONauV_Ke8V6MdD3fRoeaAnQJ9W8PhiybErg8j5tIdXaFQPj_Lle79Pu4tyrL_QMfvkqSdAqw"
-# URL the Matrix homeserver posts chat pushes to (this Worker, direct — not
-# via the Vercel /cloud-api proxy). Set to the deployed worker origin.
-PUSH_GATEWAY_URL = "https://yanta-cloud.rickintoplace.workers.dev/_matrix/push/v1/notify"
+
+# ---- Push to the Android app (Firebase Cloud Messaging) ----
+# Needs the JSON key of a service account of the Firebase project:
+#   wrangler secret put FCM_SERVICE_ACCOUNT < key.json
+# Without it the app simply gets no push.
 
 # ---- Signaling relay ----
 # Comma-separated origins allowed to open a relay WebSocket

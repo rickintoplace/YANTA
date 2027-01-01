@@ -12,17 +12,17 @@ function bloat(app) {
 
   const a = new Y.Doc({ gc: true });
   const b = new Y.Doc({ gc: true });
+  // Only the new edit travels; diffing the grown docs takes half a minute.
+  a.on('update', (update, origin) => { if (origin !== 'peer') Y.applyUpdate(b, update, 'peer'); });
+  b.on('update', (update, origin) => { if (origin !== 'peer') Y.applyUpdate(a, update, 'peer'); });
 
   for (let i = 0; i < 20000; i++) {
-    const [writer, reader] = i % 2 ? [a, b] : [b, a];
-    const sv = Y.encodeStateVector(reader);
+    const writer = i % 2 ? a : b;
     const devices = writer.getMap('devices');
 
     writer.transact(() => {
       for (let k = 0; k < 4; k++) devices.set(`churn-${k}`, { i, lastSeenAt: i });
     });
-
-    Y.applyUpdate(reader, Y.encodeStateAsUpdate(writer, sv));
   }
 
   Y.applyUpdate(app.vaultDoc.getVaultDoc(), Y.encodeStateAsUpdate(a), 'test-churn');

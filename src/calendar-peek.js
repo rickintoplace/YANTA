@@ -44,7 +44,7 @@ function linkify(text) {
  * @param anchor  the element tapped, for the popover position
  * @param onCopy  (ev) => void — copies into an own calendar
  */
-export function openCalendarPeek(ev, anchor, { onCopy } = {}) {
+export function openCalendarPeek(ev, anchor, { onCopy, calendarName = '' } = {}) {
   peek?.close();
   const cat = state.calendarCategories.get(ev.categoryId);
   const author = eventAuthorIfOther(ev);
@@ -65,7 +65,7 @@ export function openCalendarPeek(ev, anchor, { onCopy } = {}) {
     ${ev.description ? `<p class="ypk-desc">${linkify(ev.description.slice(0, 1200))}</p>` : ''}
     ${author ? `<p class="ypk-line ypk-author">${lucide('user-pen', 14)}<span>${escapeHtml(t('calendar.author.addedBy', { name: author.name }))}</span></p>` : ''}
     <div data-participant-editor></div>
-    <p class="ypk-cal"><span class="ypk-dot" style="background:${escapeAttr(cat?.color || 'var(--accent)')}"></span>${escapeHtml(cat?.name || '')}${cat?.spaceId && !cat?.source ? ` · ${escapeHtml(t('peek.viewOnly'))}` : ''}</p>
+    <p class="ypk-cal"><span class="ypk-dot" style="background:${escapeAttr(cat?.color || 'var(--accent)')}"></span>${escapeHtml(calendarName || cat?.name || '')}${cat?.spaceId && !cat?.source ? ` · ${escapeHtml(t('peek.viewOnly'))}` : ''}</p>
     ${onCopy ? `<button type="button" class="ys-link ypk-copy" data-copy>${lucide('calendar-plus', 14)}<span>${escapeHtml(t('peek.copy'))}</span></button>` : ''}`;
 
   if (ev.organizer || ev.attendees?.length) {

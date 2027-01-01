@@ -948,14 +948,6 @@ export function renderAiSettingsPanel(panel) {
         ${permissionCheckboxHtml('allowManageRss', t('ai.settings.permissions.manageRss'), t('ai.settings.badges.optional'), p.allowManageRss)}
         ${permissionCheckboxHtml('allowAddRssSources', t('ai.settings.permissions.addRssSources'), t('ai.settings.badges.recommended'), p.allowAddRssSources)}
         ${permissionCheckboxHtml('allowSaveRssToNotes', t('ai.settings.permissions.saveRssToNotes'), t('ai.settings.badges.recommended'), p.allowSaveRssToNotes)}
-        ${permissionCheckboxHtml('allowReadChatMessages', t('ai.settings.permissions.readChat'), t('ai.settings.badges.optional'), p.allowReadChatMessages)}
-        ${permissionCheckboxHtml('allowSendChatMessages', t('ai.settings.permissions.sendChat'), t('ai.settings.badges.optional'), p.allowSendChatMessages)}
-        ${permissionCheckboxHtml(
-          'allowAutonomousChatMessages',
-          t('ai.settings.permissions.sendChatAutonomous'),
-          t('ai.settings.badges.optional'),
-          p.allowAutonomousChatMessages
-        )}
       </section>
 
       ${approxLocationSettingsHtml()}
@@ -1044,9 +1036,6 @@ export function renderAiSettingsPanel(panel) {
       allowManageRss: checkboxValue(panel, 'allowManageRss'),
       allowAddRssSources: checkboxValue(panel, 'allowAddRssSources'),
       allowSaveRssToNotes: checkboxValue(panel, 'allowSaveRssToNotes'),
-      allowReadChatMessages: checkboxValue(panel, 'allowReadChatMessages'),
-      allowSendChatMessages: checkboxValue(panel, 'allowSendChatMessages'),
-      allowAutonomousChatMessages: checkboxValue(panel, 'allowAutonomousChatMessages'),
 
     };
 

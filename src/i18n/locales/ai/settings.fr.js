@@ -74,9 +74,6 @@ export default {
     manageRss: 'Autoriser l’assistant à actualiser/gérer les Sources',
     addRssSources: 'Autoriser l’assistant à ajouter des flux RSS et des chaînes YouTube aux Sources',
     saveRssToNotes: 'Autoriser l’assistant à enregistrer des éléments des Sources comme notes',
-    readChat: 'Autoriser l’assistant à lire les messages Chat',
-    sendChat: 'Autoriser l’assistant à envoyer des messages Chat après confirmation',
-    sendChatAutonomous: 'Autoriser l’assistant à envoyer des messages Chat sans vérification',
   },
 
   location: {

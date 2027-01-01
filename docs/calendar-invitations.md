@@ -1,25 +1,44 @@
-# Termine und Einladungen
+# Einladungen: Termine und Freigaben
 
 ## Bedienung
 
-Bei einem neuen Termin ist unter **Teilnehmer** der Eintrag **Du** vorausgewählt. Wer nur organisiert, kann das Häkchen dort entfernen. Unter **Teilnehmer → Einladen** lassen sich die Mitglieder des ausgewählten Kalenders hinzufügen. Bei mehr als vier verfügbaren Personen erscheint ein Suchfeld. Mit **Fertig** wird die Auswahl in den Entwurf übernommen. Änderungen an der Liste und an Notizverknüpfungen werden mit dem Termin gespeichert. Notiztexte behalten ihre eigene automatische Speicherung. Eine Antwort auf eine Einladung wird direkt abgeschickt.
+**Jemanden zu einem Termin einladen.** Im Termin gibt es ein Feld „Personen einladen“. Es nimmt einen Namen (wer schon etwas mit dir teilt oder eingeladen war, wird vorgeschlagen) oder eine E-Mail-Adresse. Mit dem Speichern geht die Einladung raus. „Du“ mit dem Häkchen „Ich bin dabei“ erscheint erst, sobald jemand eingeladen ist.
 
-Für Gäste unter **Einladen** die Option **Nach dem Speichern per Link oder E-Mail einladen** wählen. In einem privaten Kalender genügt **Weiter**. Nach dem Speichern öffnet sich die Linkverwaltung. Persönliche Links führen genau eine Antwort, auch wenn sie in einem zweiten Browser geöffnet werden. Bei einem offenen Link erhält jeder Browser eine eigene Kennung. Mit **Mail öffnen** öffnet sich ein Entwurf im Mailprogramm. Der Versand erfolgt dort.
+**Wer YANTA nicht nutzt**, bekommt einen Link. Nach dem Speichern bietet YANTA ihn für jede neue Adresse an, zum Kopieren, Teilen oder als Mailentwurf. Antworten geht damit ohne Konto. Für eine Gruppe gibt es einen offenen Link. Wer einen Link hat, kann ihn weitergeben und antworten; solche Antworten sind nicht geprüft.
 
-Wer einen vollständigen Link hat, kann den Termin lesen und antworten. Auch ein persönlicher Link kann weitergeleitet werden. YANTA kennzeichnet Gäste daher als ungeprüft. Gäste sehen Titel, Zeit, Ort, Beschreibung, Absagestatus und gegebenenfalls die Serienregel. Die Gastansicht enthält keine Notizen, Erinnerungen oder weiteren Teilnehmer. Gastlinks gelten bei Serien für die ganze Serie. Einzelne Abweichungen werden auf der Gastseite nicht dargestellt.
+**Eingeladen werden.** Am Kalender steht eine Zahl, im Kalender erscheint ein Briefumschlag. Dahinter stehen die Karten, zuerst alles, was auf eine Antwort wartet. Antworten mit einem Tipp, auf Wunsch mit kurzer Nachricht. Überschneidungen werden angezeigt. Bei Serien lässt sich im Termin selbst „Nur diesen Termin“ beantworten. Einladungen von Unbekannten stehen bis zur Antwort nur in dieser Liste und nicht im Kalender; die Person lässt sich blockieren.
 
-Für Einzeltermine laufen Links normalerweise sieben Tage nach dem Termin ab, frühestens nach einem Tag und spätestens nach 365 Tagen ab Erstellung. Serienlinks gelten 365 Tage. Der Worker akzeptiert bis zu 100 Antworten pro offenem Link. Über **Gäste einladen → Widerrufen** lässt sich der Zugriff früher beenden.
+**Kalender, Ordner oder Notiz teilen.** Im Teilen-Fenster dasselbe Feld, dazu „Ansehen“ oder „Bearbeiten“. Die Person tippt auf „Annehmen“. Rolle ändern und Entfernen geht in derselben Liste. „Per Link teilen“ bleibt für alle anderen.
 
-## Betrieb und Datenhaltung
+**Benachrichtigungen bei geschlossener App** lassen sich in der Einladungsliste einschalten (Browser und installierte Web-App). Die Android-App bekommt sie über Firebase, sobald jemand angemeldet ist; nur Android selbst muss das Anzeigen erlauben. Über Google geht dabei nur die Art der Nachricht (`yanta-cloud-worker/src/fcm.js`), nie Absender oder Inhalt. Deshalb steht dort „Neue Einladung“ ohne Namen.
 
-Vor dem Einsatz müssen die Tabellen aus `yanta-cloud-worker/schema.sql` angelegt und der aktualisierte Worker sowie der Webclient veröffentlicht werden. Der Worker stellt die Routen unter `/api/calendar-invites/` bereit. Bei separaten App- und API-Domains müssen die App-Origin und die Cloud-API-Basis zum jeweiligen Deployment passen.
+## Aufbau
 
-Interne Einladungen laufen über den geteilten Kalender. Der Worker ordnet Antworten über das angemeldete Konto der Matrix-ID zu. Mitglieder mit Lesezugriff können so für sich antworten. Antworten für einzelne Vorkommen haben Vorrang vor der Antwort zur Serie.
+| Teil | Datei |
+| --- | --- |
+| Zustellung (Client) | `src/inbox/inbox.js`, Verschlüsselung in `src/inbox/crypto.js` |
+| Zustellung (Worker) | `yanta-cloud-worker/src/inbox.js`, Routen `/api/inbox/*` |
+| Termine | `src/calendar-mail.js` (Nachrichtentyp `event`) |
+| Freigaben | `src/spaces/space-invites.js` (Nachrichtentyp `share`) |
+| Gastlinks | `src/calendar-invites.js`, `yanta-cloud-worker/src/calendar-invites.js` |
 
-Die Gastlinks werden auf dem einladenden Gerät verwaltet. Der Schlüssel steht im URL-Fragment und wird nicht als Teil der Anfrage an den Worker geschickt. Zum Erstellen und Verwalten ist eine Cloud-Anmeldung erforderlich. Gäste können ohne Konto antworten. Der Browser speichert die Kennung für spätere Änderungen an einer offenen Antwort im lokalen Speicher.
+Jede Nachricht ist ein Kanal zwischen einem Absender, einem Gegenstand und einer Person. Änderungen ersetzen die Nachricht, die Antwort liegt daneben. Beides ist Ende-zu-Ende-verschlüsselt, versiegelt für die Geräteschlüssel beider Seiten. Der Schlüssel eines Kontos wird aus dem Sync-Schlüssel abgeleitet; Geräte mit demselben Tresor teilen ihn. Kann ein Gerät eine Nachricht nicht öffnen, bittet es mit „Noch einmal anfordern“ darum, und die App des Absenders versiegelt sie neu.
 
-YANTA prüft bei sichtbarer App etwa einmal pro Minute sowie nach Kalenderänderungen und bei Rückkehr in die App auf neue Antworten. Die Hinweise erscheinen in der App. Aktualisierungen und Widerrufe von Gastlinks benötigen eine Verbindung vom verwaltenden Gerät. Vor dem Löschen der lokalen App-Daten sollten aktive Gastlinks widerrufen werden, da ihre Verwaltungsschlüssel nur dort liegen.
+Der Worker legt seine Tabellen (`inbox_keys`, `inbox_mail`, `inbox_blocks`) beim ersten Zugriff selbst an. Beim Ausrollen zuerst den Worker, dann den Webclient veröffentlichen: Der alte Worker lehnt Push-Anmeldungen des neuen Clients ab.
 
-## AI und Pulse
+Gastlinks und ihre Schlüssel liegen verschlüsselt im Tresor (Map `invites`) und sind auf allen Geräten verwaltbar. Für Einzeltermine laufen sie sieben Tage nach dem Termin ab (mindestens 1, höchstens 365 Tage nach Erstellung), für Serien nach 365 Tagen.
 
-Die Kalendersuche liefert Namen, Rolle, eigene Teilnahme und Antwortstatus. Der Morning Brief und die Meetingvorbereitung verwenden dieselben Angaben. Individuell bearbeitete Starter-Routinen bleiben erhalten. Die AI kann über `create_event` mit `attendeeNames` einen Entwurf öffnen. Eindeutige Namensübereinstimmungen werden vorausgewählt. Der Nutzer prüft und speichert den Entwurf.
+## Was der Server weiß
+
+- Wer wem wann schreibt, bei Freigaben auch welcher Bereich mit welcher Rolle. Nicht, worum es geht.
+- Die eingeladene Adresse speichert er nur als HMAC mit dem Serverschlüssel.
+- **Ob eine Adresse ein Konto hat, sagt er niemandem.** `lookup` und `send` antworten für jede Adresse gleich; ohne Konto kommen echte, aber unbenutzte Schlüssel zurück. Der Absender erfährt es erst, wenn die Person reagiert, oder wenn beide schon einen Bereich teilen.
+- Restrisiko: Wer dieselbe Adresse über Wochen immer wieder abfragt, kann an einem Schlüsselwechsel erkennen, dass dort jemand ein neues Gerät eingerichtet hat. Abfragen sind auf 60 pro Stunde begrenzt.
+
+## Der geteilte Standardkalender
+
+Der Standardkalender hat bei allen die ID `cal_default`. Wird er geteilt, bekommt er beim Empfänger die ID `cal_default_<space>` (`mountedCategoryId` in `src/spaces/space-ids.js`). Ohne das überlagerte er den eigenen Standardkalender, und private Einträge landeten in der Freigabe.
+
+## KI und Pulse
+
+Die Kalendersuche liefert Namen, Rolle, eigene Teilnahme und Antwortstatus, aber keine Adressen. Über `create_event` mit `attendeeNames` öffnet die KI einen Entwurf mit eindeutig erkannten Personen. Eingeladen wird erst, wenn der Nutzer speichert.

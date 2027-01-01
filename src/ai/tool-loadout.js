@@ -112,18 +112,6 @@ const TOOL_GROUPS = Object.freeze([
     ],
   },
   {
-    id: 'chat',
-    label: 'Chat',
-    when: 'reading or sending messages, or looking up a contact',
-    tools: [
-      'chat_find_contact',
-      'chat_list_rooms',
-      'chat_read_recent_messages',
-      'chat_search_messages',
-      'chat_send_message',
-    ],
-  },
-  {
     id: 'brain',
     label: 'AI Brain and skill authoring',
     when: 'recording a durable fact about the user, or writing/revising a reusable skill',

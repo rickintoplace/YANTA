@@ -1700,7 +1700,7 @@ function getDashboardItems() {
 
     /*
       Sharing-Overlays hängen an Daten, die asynchron eintreffen (erster
-      Pull einer Space, Chat-Login, Edit eines Mitarbeiters). Gezielt
+      Pull einer Space, Edit eines Mitarbeiters). Gezielt
       auffrischen statt neu rendern — sonst gehen Scrollposition,
       hydrierte Previews und laufende Animationen verloren.
     */
@@ -2619,7 +2619,7 @@ function renderDashboard({ animate = true, force = false } = {}) {
 
 /**
  * The roster of a shared folder arrives after the first render (people
- * doc, Matrix login) — patch the header line in place instead of
+ * doc) — patch the header line in place instead of
  * rebuilding the dashboard around it.
  */
 function refreshSharedFolderContext() {
@@ -2693,7 +2693,7 @@ function renderDashboardHeader() {
   }, dashboard.folderId
     ? folderLabel(path.at(-1))
     : currentGreeting({
-        // The name resolves async (settings/Matrix) — patch in place.
+        // The name resolves async (settings) — patch in place.
         onUpdate: (text) => {
           if (title.isConnected) title.textContent = text;
         },

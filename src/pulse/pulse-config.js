@@ -46,7 +46,6 @@ export const PULSE_TOOL_PROFILE_ORDER = [
  * `pulse_propose` instead, which parks a one-tap card in the Inbox.
  */
 export const PULSE_TOOL_DENYLIST = Object.freeze([
-  'chat_send_message',
   'replace_current_selection',
 
   // A routine that can create routines is a routine that can multiply
@@ -55,7 +54,7 @@ export const PULSE_TOOL_DENYLIST = Object.freeze([
 
   // The Brain and Skills steer every later run and every later chat, and
   // a background run is exactly where a change to them goes unnoticed: a
-  // routine reads feeds, the web and messages — none of it trustworthy —
+  // routine reads feeds and the web — none of it trustworthy —
   // and would then be able to write what it "learned" into the same
   // instructions it is later given. That is a durable compromise made
   // while nobody is watching, and it survives long after the run.
@@ -87,7 +86,6 @@ export const PULSE_EVENTS = Object.freeze({
   CALENDAR_SOON: 'calendar-soon',
   CALENDAR_CHANGED: 'calendar-changed',
   NOTES_CHANGED: 'notes-changed',
-  CHAT_UNREAD: 'chat-unread',
 });
 
 export const DEFAULT_PULSE_SETTINGS = Object.freeze({

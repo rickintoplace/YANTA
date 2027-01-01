@@ -67,3 +67,13 @@ export async function spaceDocHeadsPrefix(nameKey, docId) {
   const id = await spaceDocId(nameKey, docId);
   return joinRemotePath(SPACE_ROOT, 'docs', id, 'heads') + '/';
 }
+
+/**
+ * The id a calendar from somebody else's share has on this device.
+ *
+ * Calendar ids are random and the owner's is used everywhere — except for
+ * the default calendar, which has the same id for every user. Mounted under
+ * it, somebody's shared default calendar took the place of one's own, and
+ * every private entry made from then on was written into the share.
+ */
+export const mountedCategoryId = (id, spaceId) => id === 'cal_default' ? `cal_default_${spaceId}` : String(id || '');

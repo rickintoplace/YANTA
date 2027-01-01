@@ -270,11 +270,6 @@ export default {
       skillsList: 'List skills',
       skillView: 'View skill',
       skillManage: 'Manage skill',
-      chatFindContact: 'Find Chat contact',
-      chatListRooms: 'List chats',
-      chatReadRecentMessages: 'Read recent Chat messages',
-      chatSearchMessages: 'Search Chat messages',
-      chatSendMessage: 'Send Chat message',
       // Generic name of a tool the assistant used
       fallback: 'Tool',
     },
@@ -315,15 +310,7 @@ export default {
       noStructured: 'Tool returned no structured result.',
       failed: 'Tool failed.',
       // "Chat" is the name of YANTA's messenger feature
-      chatRoomsFound: { one: '{count} Chat contact / room found.', other: '{count} Chat contacts / rooms found.' },
       // Fallback room name in "Read 3 recent messages from {room}."
-      chatFallback: 'chat',
-      chatMessagesRead: { one: 'Read {count} recent message from {room}.', other: 'Read {count} recent messages from {room}.' },
-      chatSearchFound: { one: '{count} Chat message found for “{query}”.', other: '{count} Chat messages found for “{query}”.' },
-      chatSendCancelled: 'Chat message cancelled.',
-      chatSentAuto: 'Chat message sent automatically and marked as sent by YANTA AI.',
-      chatSent: 'Chat message sent and marked as sent by YANTA AI.',
-      chatNotSent: 'Chat message was not sent.',
       // {range} is empty or " · Mon 05.10 – Fri 09.10"
       eventsFound: { one: '{count} calendar item found{range}.', other: '{count} calendar items found{range}.' },
       notesFound: { one: '{count} note found.', other: '{count} notes found.' },
@@ -374,22 +361,6 @@ export default {
     resultFallback: 'Result',
     results: { one: '{count} result', other: '{count} results' },
     webPage: 'Web page',
-    chat: {
-      sent: 'Message sent',
-      cancelled: 'Message cancelled',
-      notSent: 'Message not sent',
-      room: 'Room: {room}',
-      // The message was sent without asking the user first
-      autonomous: 'autonomous',
-      // The user confirmed sending the message
-      confirmed: 'confirmed',
-      fallback: 'Chat',
-      direct: 'Direct chat',
-      roomLabel: 'Room',
-      unread: { one: '{count} unread', other: '{count} unread' },
-      // Fallback sender name of a chat message
-      unknownSender: 'Unknown',
-    },
     sourceFallback: 'Source',
     linkedNote: 'Linked note: {id}',
     brainNote: 'AI Brain note',

@@ -1,6 +1,6 @@
 # YANTA
 
-**A local-first workspace (notes, drawings, calendar, chat and AI) that works fully offline and whose cloud can never read your data.**
+**A local-first workspace (notes, drawings, calendar and AI) that works fully offline and whose cloud can never read your data.**
 
 Your notes are encrypted on your device before they sync anywhere. YANTA Cloud (or your own Google Drive) only ever stores ciphertext; the keys stay with you.
 
@@ -9,10 +9,9 @@ Your notes are encrypted on your device before they sync anywhere. YANTA Cloud (
 - **Markdown notes**: CodeMirror 6 editor with slash commands, autocomplete, inline image/video previews. Every note is a Yjs CRDT document: conflict-free, offline-first, collaboration-ready.
 - **Drawings & slides**: Excalidraw drawings embedded in notes (`/drawing`), Mermaid import, slide decks with camera targets and presenter notes.
 - **Calendar**: FullCalendar-based agenda with ICS sources, recurrence, and notes-events linking.
-- **Chat**: end-to-end encrypted Matrix chat built in (`src/chat/`), used both for messaging and for delivering share invitations.
-- **Sources (RSS)**: built-in reader for RSS/Atom feeds, podcasts and YouTube channels, with OPML import/export. Articles plug into everything else: save as note, append to the current note, send to a chat, star, or surface in the "New from your sources" dashboard widget.
+- **Sources (RSS)**: built-in reader for RSS/Atom feeds, podcasts and YouTube channels, with OPML import/export. Articles plug into everything else: save as note, append to the current note, star, or surface in the "New from your sources" dashboard widget.
 - **AI assistant**: bring your own OpenRouter key, or use the AI quota included with YANTA Plus. Context building from notes, drawings and calendar.
-- **Live sharing (Shared Spaces)**: share a note or a whole folder as a live space. Writers collaborate over WebRTC; readers get near-live updates through the cloud relay. Everything is end-to-end encrypted; the keys travel in the URL fragment or over encrypted Matrix DMs, never to the server.
+- **Live sharing (Shared Spaces)**: share a note or a whole folder as a live space. Writers collaborate over WebRTC; readers get near-live updates through the cloud relay. Everything is end-to-end encrypted; the keys travel in the URL fragment, never to the server.
 - **Public pages**: publish a note as a read-only page (`/share/<id>#k=…`). The payload is encrypted client-side; the decryption key stays in the link fragment.
 - **Sync, three ways** (all client-side encrypted, see below):
   1. **YANTA Cloud**: zero-setup account sync ("it just works").
@@ -56,7 +55,7 @@ The wrapper (`scripts/deploy-worker.sh`) handles three traps:
   callback URL does the same.
 - **Vars.** A deploy replaces *all* plain-text vars with what `wrangler.toml`
   declares — vars set only in the dashboard are wiped silently (this cost us the
-  Paddle billing config, the VAPID public key, the Matrix admin room and the RSS
+  Paddle billing config, the VAPID public key and the RSS
   limits once). `scripts/check-worker-vars.mjs` diffs the live version against
   the config and aborts the deploy if anything would be dropped or changed.
   Run it alone with `npm run check:vars`. Secrets are a separate mechanism and
@@ -78,7 +77,7 @@ npm run db:migrate:local
 npm run dev          # wrangler dev
 ```
 
-Configuration is via Vite env vars (`VITE_YANTA_CLOUD_API_BASE_URL`, `VITE_GOOGLE_CLIENT_ID`, `VITE_YANTA_MATRIX_HOMESERVER_URL`, `VITE_PADDLE_*`, …). Without any of them the app still runs fully local-first.
+Configuration is via Vite env vars (`VITE_YANTA_CLOUD_API_BASE_URL`, `VITE_GOOGLE_CLIENT_ID`, `VITE_PADDLE_*`, …). Without any of them the app still runs fully local-first.
 
 ```sh
 npm run build        # production build to dist/
@@ -103,7 +102,6 @@ YANTA is designed so the cloud is a convenience, not a dependency:
 
 - **Storage**: local folder, Syncthing/Dropbox/iCloud, or your Google Drive.
 - **AI**: your own OpenRouter API key.
-- **Chat**: any Matrix homeserver.
 - **Cloud**: the worker is in this repo — self-host it if you like.
 
 ## License

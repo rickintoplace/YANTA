@@ -73,9 +73,6 @@ export default {
     manageRss: 'アシスタントにソースの更新・管理を許可',
     addRssSources: 'アシスタントに RSS フィードと YouTube チャンネルのソースへの追加を許可',
     saveRssToNotes: 'アシスタントにソースの項目をノートとして保存することを許可',
-    readChat: 'アシスタントにチャットメッセージの読み取りを許可',
-    sendChat: 'アシスタントに確認後のチャットメッセージ送信を許可',
-    sendChatAutonomous: 'アシスタントに確認なしでのチャットメッセージ送信を許可',
   },
 
   location: {

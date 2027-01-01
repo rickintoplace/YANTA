@@ -1,6 +1,5 @@
 import { renderBrandedQrSvg } from '../qr.js';
 
-import { isChatEnabled } from '../chat/chat-enabled.js';
 import { BRAND_LOGO_SVG } from '../brand-logo.js';
 
 import {
@@ -26,10 +25,6 @@ import {
   spaceLinksFor,
   leaveSpace,
   apiGetSpace,
-  apiListSpaceMembers,
-  apiAddSpaceMember,
-  apiRemoveSpaceMember,
-  rotateSpaceWriteAccess,
   sharingConflictForNote,
   sharingConflictForFolder,
   sharingConflictForCalendarCategory,
@@ -43,29 +38,8 @@ import {
 import { formatDateTime } from '../i18n/format.js';
 import { t } from '../i18n/index.js';
 
-import {
-  publishSpaceRoster,
-} from '../spaces/space-people.js';
-
-import {
-  loadShareGroups,
-  createShareGroup,
-  deleteShareGroup,
-  setShareGroupMembers,
-} from '../spaces/share-groups.js';
-
-import {
-  sendSpaceInvite,
-  sendSpaceRevokeNotice,
-  sendSpaceLinkMessage,
-} from '../spaces/space-matrix.js';
-
-// Loaded on use: chat is optional and heavy (see chat/chat-enabled.js).
-const chatActions = () => import('../chat/chat-actions.js');
-
-async function resolveMatrixClient() {
-  return (await chatActions()).resolveMatrixClient();
-}
+import { mountSharePeople } from './share-people.js';
+import { calendarLabel } from '../calendar-mail.js';
 
 import {
   createOrGetPublicShare,
@@ -132,7 +106,8 @@ function targetThing() {
 
 function targetTitle() {
   if (targetIsCalendar()) {
-    return state.calendarCategories.get(shareTarget.id)?.name || t('publicShare.untitledCalendar');
+    const cat = state.calendarCategories.get(shareTarget.id);
+    return (cat && calendarLabel(cat)) || t('publicShare.untitledCalendar');
   }
 
   return targetIsFolder()
@@ -311,41 +286,35 @@ function ensureCss() {
   flex: 0 0 auto;
 }
 
-.yanta-share-groups-row {
+.yanta-share-link-more > summary {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+  gap: 7px;
+  min-height: 42px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 650;
+  list-style: none;
 }
 
-.yanta-share-group-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 8px;
-  background: var(--bg-elev-3);
-  font-size: 10.5px;
-  font-weight: 700;
+.yanta-share-link-more > summary::-webkit-details-marker {
+  display: none;
 }
 
-.yanta-share-groups-card {
-  width: min(520px, 94vw);
+.yanta-share-link-more > summary svg:last-child {
+  margin-left: auto;
+  transition: transform .15s;
 }
 
-.yanta-share-group-editor {
+.yanta-share-link-more[open] > summary svg:last-child {
+  transform: rotate(180deg);
+}
+
+.yanta-share-link-more > div {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.yanta-share-group-editor textarea {
-  resize: vertical;
-  font-size: 12.5px;
+  gap: 12px;
+  padding-bottom: 8px;
 }
 
 .yanta-share-tabs {
@@ -1077,7 +1046,7 @@ async function renderPublicTab(noteId) {
 function wireCopyButton(btn, value) {
   btn?.addEventListener('click', async () => {
     try {
-      await navigator.clipboard.writeText(value);
+      await navigator.clipboard.writeText(typeof value === 'function' ? value() : value);
 
       const originalHtml = btn.dataset.originalHtml || btn.innerHTML;
       btn.dataset.originalHtml = originalHtml;
@@ -1093,6 +1062,10 @@ function wireCopyButton(btn, value) {
     }
   });
 }
+
+// Whether the link section was opened; kept across re-renders.
+let openLinks = false;
+let sharePeople = null;
 
 async function renderLiveTab() {
   const body = modal.querySelector('[data-share-body]');
@@ -1168,288 +1141,141 @@ async function renderLiveTab() {
     return;
   }
 
-  // Owner view without an active space yet.
-  if (!session) {
-    body.innerHTML = `
-      <div class="yanta-public-share-box">
-        <div class="yanta-public-share-info">
-          <strong>${escapeHtml(t('publicShare.live.title'))}</strong><br>
-          ${escapeHtml(
-            isCalendar
-              ? t('publicShare.live.introCalendar')
-              : isFolder
-                ? t('publicShare.live.introFolder')
-                : t('publicShare.live.introNote')
-          )}
-          ${escapeHtml(t('publicShare.live.introE2ee'))}
-        </div>
+  /*
+    Owner. One view whether or not it is shared yet: naming the first
+    person (or asking for a link) is what starts the share.
+  */
+  const links = session ? spaceLinksFor(session) : null;
+  const start = async () => {
+    await createTargetSpace();
+    const started = targetSession();
+    if (!started) throw new Error(t('publicShare.live.startFailed'));
+    return started;
+  };
 
-        <div class="compress-actions sharing-options">
-          <button class="btn primary" data-start-space-share>
-            ${lucide('users', 14)}
-            ${escapeHtml(t('publicShare.live.start'))}
-          </button>
-          <button class="btn" data-open-cloud-setup>
-            ${lucide('cloud', 14)}
-            ${escapeHtml(t('publicShare.public.setupCloud'))}
-          </button>
-        </div>
+  body.innerHTML = `
+    <div class="yanta-public-share-box">
+      <p class="ys-dim">${escapeHtml(t(`publicShare.live.intro.${thing}`))}</p>
 
-        ${
-          legacy
-            ? `
-              <div class="yanta-public-share-status warn">
-                ${escapeHtml(t('publicShare.live.legacyActive'))}
-              </div>
-              <div class="compress-actions">
-                <span class="grow"></span>
-                <button class="btn danger" data-stop-legacy-share>${lucide('x', 14)} ${escapeHtml(t('publicShare.live.stopLegacy'))}</button>
-              </div>
-            `
-            : ''
-        }
-      </div>
-    `;
+      <div data-share-people></div>
 
-    body.querySelector('[data-start-space-share]')?.addEventListener('click', async (e) => {
-      const btn = e.currentTarget;
-      btn.disabled = true;
-
-      try {
-        await createTargetSpace();
-        await renderLiveTab();
-        toast(t('publicShare.live.started'), 'success');
-      } catch (err) {
-        console.error(err);
-        btn.disabled = false;
-
-        if (err?.status === 401) {
-          toast(t('publicShare.live.signIn'), 'error');
-        } else {
-          toast(err?.message || t('publicShare.live.startFailed'), 'error');
-        }
-      }
-    });
-
-    body.querySelector('[data-open-cloud-setup]')?.addEventListener('click', async () => {
-      await openYantaCloudSetup();
-    });
-
-    body.querySelector('[data-stop-legacy-share]')?.addEventListener('click', async () => {
-      await stopLegacyLiveSharing(shareTarget.id);
-      await renderLiveTab();
-    });
-
-    return;
-  }
-
-// Owner view with an active space.
-const links = spaceLinksFor(session);
-const peers = session.peers || 0;
-
-body.innerHTML = `
-  <div class="yanta-public-share-box">
-    <div class="yanta-public-share-status good">
-      ${escapeHtml(
-        isFolder
-          ? t('publicShare.live.activeFolder')
-          : isCalendar
-            ? t('publicShare.live.activeCalendar')
-            : t('publicShare.live.activePeers', { count: peers })
-      )}
-    </div>
-
-    <div class="yanta-public-share-info yanta-share-e2ee-note">
-      ${lucide('shield-check', 14)}
-      ${escapeHtml(t(`publicShare.live.e2ee.${thing}`))}
-    </div>
-
-    <div class="yanta-share-link-section">
-      <div class="yanta-public-share-info yanta-share-link-info">
-        <div class="yanta-share-link-title">
-          ${lucide('eye', 15)}
-          <strong>${escapeHtml(t('publicShare.live.readLink'))}</strong>
-        </div>
-        <span>${escapeHtml(t('publicShare.live.readLinkHint'))}</span>
-      </div>
-
-      <div class="yanta-public-share-link-row">
-        <input class="text-input" data-space-read-link readonly value="${escapeHtml(links.read)}">
-
-        <button
-          class="btn yanta-qr-toggle is-active"
-          data-space-qr-read
-          type="button"
-          aria-pressed="true"
-          title="${escapeHtml(t('publicShare.live.showReadQr'))}"
-        >
-          ${lucide('qr-code', 14)}
-          <span>QR</span>
-        </button>
-
-        <button
-          class="btn primary yanta-copy-compact"
-          data-copy-space-read
-          type="button"
-          aria-label="${escapeHtml(t('publicShare.live.copyReadLink'))}"
-          title="${escapeHtml(t('publicShare.live.copyReadLink'))}"
-        >
-          ${lucide('copy', 14)} ${escapeHtml(t('publicShare.live.copyReadLink'))}
-        </button>
-      </div>
-    </div>
-
-    ${
-      links.write
-        ? `
-          <div class="yanta-share-link-section">
-            <div class="yanta-public-share-info yanta-share-link-info">
-              <div class="yanta-share-link-title">
-                ${lucide('pencil', 15)}
-                <strong>${escapeHtml(t('publicShare.live.editLink'))}</strong>
-              </div>
-              <span>${escapeHtml(t('publicShare.live.editLinkHint'))}</span>
+      <details class="yanta-share-link-more" ${openLinks && session ? 'open' : ''}>
+        <summary>${lucide('link', 15)} ${escapeHtml(t('publicShare.live.byLink'))} ${lucide('chevron-down', 15)}</summary>
+        <div>
+          ${links ? `
+            <div class="yi-answers yi-tabs" role="group">
+              <button type="button" class="btn" data-link-role="read">${lucide('eye', 14)} ${escapeHtml(t('invite.share.read'))}</button>
+              ${links.write ? `<button type="button" class="btn" data-link-role="write">${lucide('pencil', 14)} ${escapeHtml(t('invite.share.write'))}</button>` : ''}
             </div>
-
+            <p class="ys-dim" data-link-hint></p>
             <div class="yanta-public-share-link-row">
-              <input class="text-input" data-space-write-link readonly value="${escapeHtml(links.write)}">
-
-              <button
-                class="btn yanta-qr-toggle"
-                data-space-qr-write
-                type="button"
-                aria-pressed="false"
-                title="${escapeHtml(t('publicShare.live.showEditQr'))}"
-              >
-                ${lucide('qr-code', 14)}
-                <span>QR</span>
-              </button>
-
-              <button
-                class="btn primary yanta-copy-compact"
-                data-copy-space-write
-                type="button"
-                aria-label="${escapeHtml(t('publicShare.live.copyEditLink'))}"
-                title="${escapeHtml(t('publicShare.live.copyEditLink'))}"
-              >
-                ${lucide('copy', 14)} ${escapeHtml(t('publicShare.live.copyEditLink'))}
-              </button>
+              <input class="text-input" data-space-link readonly aria-label="Link">
+              <button class="btn primary yanta-copy-compact" data-copy-space type="button">${lucide('copy', 14)} ${escapeHtml(t('publicShare.live.copyLink'))}</button>
             </div>
-          </div>
-        `
-        : ''
-    }
-
-    <div class="yanta-share-qr-panel">
-      <div class="yanta-share-qr-heading" data-space-qr-heading></div>
-      <div class="yanta-public-share-qr" data-space-qr></div>
-    </div>
-
-    ${isCalendar ? '<div data-calendar-share-extras></div>' : ''}
-    ${isFolder ? '<div data-folder-share-extras></div>' : ''}
-
-    <div class="compress-actions">
-      <span class="grow"></span>
-      <button class="btn danger" data-stop-space-share>
-        ${lucide('x', 14)}
-        ${escapeHtml(t('publicShare.live.stopLive'))}
-      </button>
-    </div>
-
-    <div class="yanta-public-share-danger">
-      <small style="color:var(--text-faint)">
-        ${escapeHtml(t('publicShare.live.stopLiveHint'))}
-      </small>
-    </div>
-  </div>
-`;
-
-const qrHost = body.querySelector('[data-space-qr]');
-const qrHeading = body.querySelector('[data-space-qr-heading]');
-const readQrButton = body.querySelector('[data-space-qr-read]');
-const writeQrButton = body.querySelector('[data-space-qr-write]');
-
-const setQrButtonState = (mode) => {
-  readQrButton?.classList.toggle('is-active', mode === 'read');
-  readQrButton?.setAttribute('aria-pressed', mode === 'read' ? 'true' : 'false');
-
-  writeQrButton?.classList.toggle('is-active', mode === 'write');
-  writeQrButton?.setAttribute('aria-pressed', mode === 'write' ? 'true' : 'false');
-};
-
-const showQr = (mode) => {
-  if (!qrHost) return;
-
-  const isWrite = mode === 'write';
-  const url = isWrite ? links.write : links.read;
-
-  if (!url) return;
-
-  if (qrHeading) {
-    qrHeading.innerHTML = isWrite
-      ? `
-        <div class="yanta-share-qr-title">
-          ${lucide('pencil', 16)}
-          <strong>${escapeHtml(t('publicShare.live.editQr'))}</strong>
+            <div class="yanta-public-share-qr" data-space-qr></div>
+          ` : `
+            <p class="ys-dim">${escapeHtml(t('publicShare.live.byLinkHint'))}</p>
+            <div class="yi-answers"><button type="button" class="btn" data-start-space-share>${escapeHtml(t('publicShare.live.createLink'))}</button></div>
+          `}
         </div>
-        <small>${escapeHtml(t('publicShare.live.editQrHint'))}</small>
-      `
-      : `
-        <div class="yanta-share-qr-title">
-          ${lucide('eye', 16)}
-          <strong>${escapeHtml(t('publicShare.live.readQr'))}</strong>
+      </details>
+
+      ${session && isCalendar ? '<div data-calendar-share-extras></div>' : ''}
+      ${session && isFolder ? '<div data-folder-share-extras></div>' : ''}
+
+      ${legacy ? `
+        <div class="yanta-public-share-status warn">${escapeHtml(t('publicShare.live.legacyActive'))}</div>
+        <div class="compress-actions"><span class="grow"></span>
+          <button class="btn danger" data-stop-legacy-share>${lucide('x', 14)} ${escapeHtml(t('publicShare.live.stopLegacy'))}</button></div>
+      ` : ''}
+
+      <div class="yanta-public-share-info yanta-share-e2ee-note">
+        ${lucide('shield-check', 14)}
+        ${escapeHtml(t('publicShare.live.e2ee'))}
+      </div>
+
+      ${session ? `
+        <div class="compress-actions">
+          <small style="color:var(--text-faint)">${escapeHtml(t('publicShare.live.stopLiveHint'))}</small>
+          <span class="grow"></span>
+          <button class="btn danger" data-stop-space-share>${lucide('x', 14)} ${escapeHtml(t('publicShare.live.stopLive'))}</button>
         </div>
-        <small>${escapeHtml(t('publicShare.live.readQrHint'))}</small>
-      `;
-  }
+      ` : ''}
+    </div>
+  `;
 
-  qrHost.replaceChildren(renderBrandedQrSvg(url, {
-    size: 220,
-    logo: BRAND_LOGO_SVG,
-  }));
+  const more = body.querySelector('.yanta-share-link-more');
+  more.addEventListener('toggle', () => { openLinks = more.open; });
 
-  setQrButtonState(mode);
-};
-
-showQr('read');
-
-readQrButton?.addEventListener('click', () => showQr('read'));
-writeQrButton?.addEventListener('click', () => showQr('write'));
-
-wireCopyButton(body.querySelector('[data-copy-space-read]'), links.read);
-
-if (links.write) {
-  wireCopyButton(body.querySelector('[data-copy-space-write]'), links.write);
-}
-
-if (isCalendar) {
-  renderCalendarShareExtras(body, session).catch(() => {});
-}
-
-if (isFolder) {
-  renderFolderShareExtras(body, session);
-}
-
-body.querySelector('[data-stop-space-share]')?.addEventListener('click', async () => {
-  const ok = await yantaConfirm({
-    title: t('publicShare.live.stopLiveTitle'),
-    message: t(`publicShare.live.stopLiveMessage.${thing}`),
-    confirmLabel: t('publicShare.public.stop'),
-    cancelLabel: t('common.cancel'),
-    danger: true,
-    icon: 'x',
+  sharePeople = mountSharePeople(body.querySelector('[data-share-people]'), {
+    title: targetTitle(),
+    getSession: targetSession,
+    start,
+    linkFor: (role) => {
+      const current = spaceLinksFor(targetSession());
+      return (role === 'write' && current.write) || current.read;
+    },
   });
 
-  if (!ok) return;
-
-  try {
-    await stopSpaceShare(session.spaceId);
-    await renderLiveTab();
-  } catch (err) {
-    console.error(err);
-    toast(err?.message || t('publicShare.public.stopFailed'), 'error');
+  if (links) {
+    let mode = 'read';
+    const show = () => {
+      const url = links[mode];
+      for (const button of body.querySelectorAll('[data-link-role]')) button.setAttribute('aria-pressed', String(button.dataset.linkRole === mode));
+      body.querySelector('[data-link-hint]').textContent = t(mode === 'write' ? 'publicShare.live.editLinkHint' : 'publicShare.live.readLinkHint');
+      body.querySelector('[data-space-link]').value = url;
+      body.querySelector('[data-space-qr]').replaceChildren(renderBrandedQrSvg(url, { size: 200, logo: BRAND_LOGO_SVG }));
+    };
+    for (const button of body.querySelectorAll('[data-link-role]')) {
+      button.addEventListener('click', () => { mode = button.dataset.linkRole; show(); });
+    }
+    wireCopyButton(body.querySelector('[data-copy-space]'), () => links[mode]);
+    show();
   }
-});
+
+  body.querySelector('[data-start-space-share]')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    openLinks = true;
+
+    try {
+      await start();
+    } catch (err) {
+      console.error(err);
+      toast(err?.status === 401 ? t('publicShare.live.signIn') : err?.message || t('publicShare.live.startFailed'), 'error');
+    }
+
+    await renderLiveTab();
+  });
+
+  body.querySelector('[data-stop-legacy-share]')?.addEventListener('click', async () => {
+    await stopLegacyLiveSharing(shareTarget.id);
+    await renderLiveTab();
+  });
+
+  if (session && isCalendar) renderCalendarShareExtras(body, session).catch(() => {});
+  if (session && isFolder) renderFolderShareExtras(body, session);
+
+  body.querySelector('[data-stop-space-share]')?.addEventListener('click', async () => {
+    const ok = await yantaConfirm({
+      title: t('publicShare.live.stopLiveTitle'),
+      message: t(`publicShare.live.stopLiveMessage.${thing}`),
+      confirmLabel: t('publicShare.public.stop'),
+      cancelLabel: t('common.cancel'),
+      danger: true,
+      icon: 'x',
+    });
+
+    if (!ok) return;
+
+    try {
+      await stopSpaceShare(session.spaceId);
+      await renderLiveTab();
+    } catch (err) {
+      console.error(err);
+      toast(err?.message || t('publicShare.public.stopFailed'), 'error');
+    }
+  });
 }
 
 // ---------------- Calendar share extras ----------------------------
@@ -1492,7 +1318,7 @@ async function renderCalendarShareExtras(body, session) {
     const meta = await apiGetSpace(session.spaceId, session.record);
     const stats = meta?.linkStats;
 
-    if (stats) {
+    if (stats?.linkOpens) {
       const day = 24 * 60 * 60 * 1000;
       const throttled = stats.throttledAt && Date.now() - stats.throttledAt < day;
       const quotaHit = stats.quotaHitAt && Date.now() - stats.quotaHitAt < day;
@@ -1646,521 +1472,19 @@ function renderFolderShareExtras(body, session) {
   });
 }
 
-// ---------------- Share groups (Family, Team, …) -------------------
-//
-// Personal shortcuts that expand to per-member grants. Deliberately
-// minimal: chips + one manage dialog. The server never learns about
-// groups; access stays per person, so revocation keeps working.
-
-async function renderShareGroupsRow(body, session, renderMembers) {
-  const host = body.querySelector('[data-people-groups]');
-  if (!host) return;
-
-  const groups = await loadShareGroups();
-
-  host.innerHTML = `
-    <div class="yanta-share-groups-row">
-      ${groups
-        .filter((group) => group.members.length)
-        .map((group) => `
-          <button class="btn compact" data-share-group="${escapeHtml(group.id)}" title="${escapeHtml(group.members.join(', '))}">
-            ${lucide('users', 13)}
-            ${escapeHtml(group.name)}
-            <span class="yanta-share-group-count">${group.members.length}</span>
-          </button>
-        `)
-        .join('')}
-      <button class="btn compact" data-share-groups-manage>
-        ${lucide('settings-2', 13)} ${escapeHtml(t('publicShare.groups.manage'))}
-      </button>
-    </div>
-  `;
-
-  host.querySelectorAll('[data-share-group]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const group = groups.find((g) => g.id === btn.dataset.shareGroup);
-      if (!group?.members.length) return;
-
-      const role = body.querySelector('[data-people-role]')?.value === 'write' ? 'write' : 'read';
-
-      const ok = await yantaConfirm({
-        title: t('publicShare.groups.confirmTitle', { name: group.name }),
-        message: [
-          t(role === 'write' ? 'publicShare.groups.confirmWrite' : 'publicShare.groups.confirmRead', { count: group.members.length }),
-          '',
-          group.members.join('\n'),
-        ].join('\n'),
-        confirmLabel: t('publicShare.groups.shareWithGroup'),
-        cancelLabel: t('common.cancel'),
-        icon: 'users',
-      });
-
-      if (!ok) return;
-
-      btn.disabled = true;
-
-      const failed = [];
-
-      for (const matrixUserId of group.members) {
-        try {
-          const res = await apiAddSpaceMember(session.spaceId, { matrixUserId, role });
-
-          if (res.resolved) {
-            await sendSpaceInvite(session.record, matrixUserId, role).catch((err) => {
-              console.warn('[YANTA Spaces] group invite delivery failed', matrixUserId, err);
-              failed.push(t('publicShare.groups.failKeys', { id: matrixUserId }));
-            });
-          } else {
-            failed.push(t('publicShare.groups.failNoAccount', { id: matrixUserId }));
-          }
-        } catch (err) {
-          console.error(err);
-          failed.push(`${matrixUserId} (${err?.message || t('publicShare.groups.failed')})`);
-        }
-      }
-
-      btn.disabled = false;
-
-      if (failed.length) {
-        toast(t('publicShare.groups.sharedIssues', { name: group.name, issues: failed.join(' · ') }), 'error');
-      } else {
-        toast(t('publicShare.groups.sharedAll', { name: group.name }), 'success');
-      }
-
-      await renderMembers();
-    });
-  });
-
-  host.querySelector('[data-share-groups-manage]')?.addEventListener('click', async () => {
-    await openShareGroupsManager();
-    await renderShareGroupsRow(body, session, renderMembers);
-  });
-}
-
-async function openShareGroupsManager() {
-  const groups = await loadShareGroups();
-
-  const wrap = document.createElement('div');
-  wrap.className = 'modal yanta-share-groups-modal';
-
-  const renderList = () => {
-    wrap.querySelector('[data-groups-list]').innerHTML = groups.length
-      ? groups.map((group) => `
-          <div class="yanta-share-group-editor" data-group-id="${escapeHtml(group.id)}">
-            <div class="yanta-public-share-link-row">
-              <input class="text-input" data-group-name value="${escapeHtml(group.name)}" />
-              <button class="btn danger" data-group-delete title="${escapeHtml(t('publicShare.groups.delete'))}">${lucide('trash', 14)}</button>
-            </div>
-            <textarea
-              class="text-input"
-              data-group-members
-              rows="3"
-              placeholder="@anna:yanta.me&#10;@ben:yanta.me"
-            >${escapeHtml(group.members.join('\n'))}</textarea>
-          </div>
-        `).join('')
-      : `<div class="yanta-public-shares-empty">${escapeHtml(t('publicShare.groups.empty'))}</div>`;
-
-    wrap.querySelectorAll('[data-group-delete]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const id = btn.closest('[data-group-id]')?.dataset.groupId;
-        await deleteShareGroup(id);
-
-        const idx = groups.findIndex((g) => g.id === id);
-        if (idx >= 0) groups.splice(idx, 1);
-
-        renderList();
-      });
-    });
-  };
-
-  return new Promise((resolve) => {
-    wrap.innerHTML = `
-      <div class="modal-card yanta-share-groups-card">
-        <header class="modal-head">
-          <h3>${lucide('users', 16)} ${escapeHtml(t('publicShare.groups.title'))}</h3>
-          <button class="icon-btn" data-groups-close>&times;</button>
-        </header>
-
-        <div class="modal-body">
-          <div class="yanta-public-share-info">
-            ${escapeHtml(t('publicShare.groups.info'))}
-          </div>
-
-          <div data-groups-list></div>
-
-          <div class="yanta-public-share-link-row" style="margin-top:10px">
-            <input class="text-input" data-new-group-name placeholder="${escapeHtml(t('publicShare.groups.newPlaceholder'))}" />
-            <button class="btn primary" data-new-group-add>${lucide('plus', 14)} ${escapeHtml(t('publicShare.groups.create'))}</button>
-          </div>
-
-          <div class="compress-actions">
-            <span class="grow"></span>
-            <button class="btn primary" data-groups-save>${lucide('check', 14)} ${escapeHtml(t('publicShare.groups.saveClose'))}</button>
-          </div>
-        </div>
-      </div>
-    `;
-
-    document.body.append(wrap);
-    renderList();
-
-    const close = () => {
-      wrap.remove();
-      resolve();
-    };
-
-    wrap.addEventListener('click', (e) => {
-      if (e.target === wrap) close();
-      if (e.target.closest?.('[data-groups-close]')) close();
-    });
-
-    wrap.querySelector('[data-new-group-add]')?.addEventListener('click', async () => {
-      const input = wrap.querySelector('[data-new-group-name]');
-      const name = input?.value?.trim();
-      if (!name) return;
-
-      const group = await createShareGroup(name);
-      groups.push(group);
-
-      if (input) input.value = '';
-      renderList();
-    });
-
-    wrap.querySelector('[data-groups-save]')?.addEventListener('click', async () => {
-      for (const editor of wrap.querySelectorAll('[data-group-id]')) {
-        const id = editor.dataset.groupId;
-        const name = editor.querySelector('[data-group-name]')?.value?.trim();
-        const members = (editor.querySelector('[data-group-members]')?.value || '')
-          .split(/[\n,;]+/)
-          .map((m) => m.trim())
-          .filter(Boolean);
-
-        const group = groups.find((g) => g.id === id);
-
-        if (group) {
-          group.name = name || group.name;
-          group.members = members;
-
-          const { renameShareGroup } = await import('../spaces/share-groups.js');
-          await renameShareGroup(id, group.name);
-          await setShareGroupMembers(id, members);
-        }
-      }
-
-      toast(t('publicShare.groups.saved'), 'success');
-      close();
-    });
-  });
-}
-
-// ---------------- People tab (Matrix-ID grants) -------------------
-
-async function ownMatrixServer() {
-  try {
-    const client = await resolveMatrixClient();
-    const userId = String(client?.getUserId?.() || '');
-    const idx = userId.indexOf(':');
-    return idx > 0 ? userId.slice(idx + 1) : '';
-  } catch {
-    return '';
-  }
-}
-
-// Rotating write access invalidates the writer secret every member
-// held — remaining writers need a fresh bundle delivered over Matrix.
-async function rotateAndRedeliver(session) {
-  const record = await rotateSpaceWriteAccess(session.spaceId);
-  const members = await apiListSpaceMembers(session.spaceId).catch(() => []);
-
-  for (const member of members) {
-    if (member.role !== 'write' || !member.matrixUserId) continue;
-
-    await sendSpaceInvite(record, member.matrixUserId, 'write').catch((err) => {
-      console.warn('[YANTA Spaces] re-delivery after rotation failed', member.matrixUserId, err);
-      toast(t('publicShare.people.redeliverFailed', { id: member.matrixUserId }), 'error');
-    });
-  }
-}
-
-async function renderPeopleTab() {
-  const body = modal.querySelector('[data-share-body]');
-  if (!body) return;
-
-  const session = targetSession();
-
-  if (!session || session.role !== 'owner') {
-    body.innerHTML = `
-      <div class="yanta-public-share-box">
-        <div class="yanta-public-share-info">
-          <strong>${escapeHtml(t('publicShare.tab.people'))}</strong><br>
-          ${escapeHtml(t('publicShare.people.introNoShare'))}
-        </div>
-
-        <div class="compress-actions">
-          <button class="btn primary" data-people-start-share>
-            ${lucide('users', 14)}
-            ${escapeHtml(t('publicShare.live.start'))}
-          </button>
-        </div>
-      </div>
-    `;
-
-    body.querySelector('[data-people-start-share]')?.addEventListener('click', async (e) => {
-      e.currentTarget.disabled = true;
-
-      try {
-        await createTargetSpace();
-      } catch (err) {
-        console.error(err);
-        toast(err?.status === 401
-          ? t('publicShare.live.signIn')
-          : err?.message || t('publicShare.live.startFailed'), 'error');
-      }
-
-      await renderPeopleTab();
-    });
-
-    return;
-  }
-
-  body.innerHTML = `
-    <div class="yanta-public-share-box">
-      <div class="yanta-public-share-info">
-        <strong>${escapeHtml(t('publicShare.tab.people'))}</strong><br>
-        ${t(`publicShare.people.intro.${targetThing()}`, {
-          example: '<code>@anna:yanta.me</code>',
-          sharedWithMe: `<em>${escapeHtml(t('tree.section.sharedWithMe'))}</em>`,
-        })}
-      </div>
-
-      <div class="yanta-public-share-link-row">
-        <input class="text-input" data-people-input placeholder="@user:yanta.me">
-        <select class="text-input" data-people-role style="max-width:120px">
-          <option value="read">${escapeHtml(t('calendarShare.role.read'))}</option>
-          <option value="write">${escapeHtml(t('calendarShare.role.write'))}</option>
-        </select>
-        <button class="btn primary" data-people-add>${lucide('user-plus', 14)} ${escapeHtml(t('publicShare.people.add'))}</button>
-      </div>
-
-      <div class="yanta-share-groups" data-people-groups></div>
-
-      <div class="yanta-public-shares-list" data-people-list>
-        <div class="yanta-public-shares-empty">${escapeHtml(t('publicShare.people.loading'))}</div>
-      </div>
-    </div>
-  `;
-
-  const listHost = body.querySelector('[data-people-list]');
-
-  const renderMembers = async () => {
-    let members = [];
-
-    try {
-      members = await apiListSpaceMembers(session.spaceId);
-    } catch (err) {
-      listHost.innerHTML = `<div class="yanta-public-shares-empty">${escapeHtml(err?.message || t('publicShare.people.loadFailed'))}</div>`;
-      return;
-    }
-
-    // Every membership change ends up here — the single place to keep
-    // the in-space roster (what recipients and the dashboard read) in
-    // step with the server's member table.
-    publishSpaceRoster(session.spaceId, members).catch(() => {});
-
-    if (!members.length) {
-      listHost.innerHTML = `<div class="yanta-public-shares-empty">${escapeHtml(t('publicShare.people.none'))}</div>`;
-      return;
-    }
-
-    listHost.replaceChildren();
-
-    for (const member of members) {
-      const row = document.createElement('div');
-      row.className = 'yanta-public-share-row';
-
-      row.innerHTML = `
-        <div class="yanta-public-share-row-main">
-          <strong>${escapeHtml(member.matrixUserId || member.userId)}</strong>
-          <small>${escapeHtml(member.role === 'write' ? t('calendarShare.role.write') : t('calendarShare.role.read'))}</small>
-        </div>
-        <div class="yanta-public-share-row-actions">
-          <select class="text-input" data-member-role style="max-width:110px">
-            <option value="read" ${member.role === 'read' ? 'selected' : ''}>${escapeHtml(t('calendarShare.role.read'))}</option>
-            <option value="write" ${member.role === 'write' ? 'selected' : ''}>${escapeHtml(t('calendarShare.role.write'))}</option>
-          </select>
-          <button class="btn" data-member-resend title="${escapeHtml(t('publicShare.people.resend'))}">${lucide('send', 14)}</button>
-          <button class="btn danger" data-member-remove title="${escapeHtml(t('publicShare.people.remove'))}">${lucide('user-x', 14)}</button>
-        </div>
-      `;
-
-      row.querySelector('[data-member-resend]')?.addEventListener('click', async (e) => {
-        const resendBtn = e.currentTarget;
-        resendBtn.disabled = true;
-
-        try {
-          await sendSpaceInvite(session.record, member.matrixUserId, member.role);
-          toast(t('publicShare.people.resent', { id: member.matrixUserId }), 'success');
-        } catch (err) {
-          console.error(err);
-          toast(err?.message || t('publicShare.people.resendFailed'), 'error');
-        }
-
-        resendBtn.disabled = false;
-      });
-
-      row.querySelector('[data-member-role]')?.addEventListener('change', async (e) => {
-        const newRole = e.target.value === 'write' ? 'write' : 'read';
-        if (newRole === member.role) return;
-
-        e.target.disabled = true;
-
-        try {
-          await apiAddSpaceMember(session.spaceId, {
-            matrixUserId: member.matrixUserId,
-            role: newRole,
-          });
-
-          if (member.role === 'write' && newRole === 'read') {
-            // Downgraded writers held the writer secret — rotate it.
-            await rotateAndRedeliver(session);
-          }
-
-          await sendSpaceInvite(session.record, member.matrixUserId, newRole).catch((err) => {
-            console.warn('[YANTA Spaces] role-change delivery failed', err);
-          });
-
-          toast(t('publicShare.people.updated'), 'success');
-        } catch (err) {
-          console.error(err);
-          toast(err?.message || t('publicShare.people.changeFailed'), 'error');
-        }
-
-        await renderMembers();
-      });
-
-      row.querySelector('[data-member-remove]')?.addEventListener('click', async () => {
-        const ok = await yantaConfirm({
-          title: t('publicShare.people.removeTitle'),
-          message: member.matrixUserId
-            ? t('publicShare.people.removeMessage', { id: member.matrixUserId })
-            : t('publicShare.people.removeMessageUnknown'),
-          confirmLabel: t('publicShare.people.removeConfirm'),
-          cancelLabel: t('common.cancel'),
-          danger: true,
-          icon: 'user-x',
-        });
-
-        if (!ok) return;
-
-        try {
-          await apiRemoveSpaceMember(session.spaceId, member.userId);
-
-          if (member.role === 'write') {
-            await rotateAndRedeliver(session);
-          }
-
-          if (member.matrixUserId) {
-            sendSpaceRevokeNotice(session.spaceId, member.matrixUserId);
-          }
-
-          toast(t('publicShare.people.removed'), 'success');
-        } catch (err) {
-          console.error(err);
-          toast(err?.message || t('publicShare.people.removeFailed'), 'error');
-        }
-
-        await renderMembers();
-      });
-
-      listHost.append(row);
-    }
-  };
-
-  renderMembers();
-  renderShareGroupsRow(body, session, renderMembers).catch(() => {});
-
-  body.querySelector('[data-people-add]')?.addEventListener('click', async (e) => {
-    const btn = e.currentTarget;
-    const input = body.querySelector('[data-people-input]');
-    const role = body.querySelector('[data-people-role]')?.value === 'write' ? 'write' : 'read';
-
-    const matrixUserId = (await chatActions()).normalizeUserId(input?.value || '', {
-      defaultServer: await ownMatrixServer(),
-    });
-
-    if (!matrixUserId) {
-      toast(t('publicShare.people.invalidId'), 'error');
-      return;
-    }
-
-    btn.disabled = true;
-
-    try {
-      const res = await apiAddSpaceMember(session.spaceId, { matrixUserId, role });
-
-      if (res.resolved) {
-        /*
-          Access is granted at this point even if key delivery fails
-          (e.g. Chat not connected). Say so explicitly — otherwise the
-          owner sees an error and assumes nothing happened, while the
-          member row exists without keys.
-        */
-        try {
-          await sendSpaceInvite(session.record, matrixUserId, role);
-          toast(t('publicShare.people.shared', { id: matrixUserId }), 'success');
-        } catch (err) {
-          console.error(err);
-          toast(
-            t('publicShare.people.keyDeliveryFailed', { reason: err?.message || t('publicShare.people.chatUnavailable') }),
-            'error'
-          );
-        }
-
-        if (input) input.value = '';
-      } else {
-        // Not a YANTA user — offer the link fallback over federation.
-        const ok = await yantaConfirm({
-          title: t('publicShare.people.notUserTitle'),
-          message: t(role === 'write' ? 'publicShare.people.notUserWrite' : 'publicShare.people.notUserRead', { id: matrixUserId }),
-          confirmLabel: t('publicShare.people.sendLink'),
-          cancelLabel: t('common.cancel'),
-          icon: 'link',
-        });
-
-        if (ok) {
-          const links = spaceLinksFor(session);
-          const url = role === 'write' && links.write ? links.write : links.read;
-          await sendSpaceLinkMessage(
-            matrixUserId,
-            session.record.title
-              ? t('publicShare.people.linkMessage', { title: session.record.title, url })
-              : t('publicShare.people.linkMessageUntitled', { url })
-          );
-          toast(t('publicShare.people.linkSent', { id: matrixUserId }), 'success');
-          if (input) input.value = '';
-        }
-      }
-    } catch (err) {
-      console.error(err);
-      toast(err?.message || t('publicShare.people.shareFailed'), 'error');
-    }
-
-    btn.disabled = false;
-    await renderMembers();
-  });
-}
-
-// Keep the live tab fresh while it is visible (peer count, stop/start
-// from elsewhere). Space events are rare, so a full re-render is fine.
+// Keep the tab fresh while it is visible (stop/start from elsewhere, an
+// answer to an invitation). A name being typed survives: only the list of
+// people is drawn again then.
 if (typeof window !== 'undefined') {
-  window.addEventListener('yanta-space-changed', () => {
-    const liveTabActive = modal?.hidden === false &&
-      modal.querySelector('[data-share-tab="live"]')?.classList.contains('active');
+  const liveTabVisible = () => modal?.hidden === false && !!modal.querySelector('[data-share-people]');
 
-    if (liveTabActive) {
-      renderLiveTab().catch(() => {});
-    }
+  window.addEventListener('yanta-space-changed', () => {
+    if (!liveTabVisible()) return;
+    if (modal.querySelector('[data-share-people]').contains(document.activeElement)) sharePeople?.refresh();
+    else renderLiveTab().catch(() => {});
+  });
+  window.addEventListener('yanta-space-members-changed', () => {
+    if (liveTabVisible()) sharePeople?.refresh();
   });
 }
 
@@ -2497,8 +1821,8 @@ export async function openPublicSharesManager({
 /**
  * Share dialog for a note or a folder.
  *
- * Notes get all three tabs; folders are shared as live workspaces and
- * have no public read-only snapshot, so their dialog opens on Live.
+ * People first, for everything. Notes have a second tab: a public
+ * read-only page.
  */
 export async function openUnifiedShareModal({
   fromHistory = false,
@@ -2555,11 +1879,10 @@ export async function openUnifiedShareModal({
       </header>
 
       <div class="modal-body">
-        <div class="yanta-share-tabs">
-          ${isNote ? `<button data-share-tab="public" class="active">${escapeHtml(t('publicShare.tab.public'))}</button>` : ''}
-          <button data-share-tab="live" ${isNote ? '' : 'class="active"'}>${escapeHtml(t('publicShare.tab.live'))}</button>
-          ${isChatEnabled() ? `<button data-share-tab="people">${escapeHtml(t('publicShare.tab.people'))}</button>` : ''}
-        </div>
+        ${isNote ? `<div class="yanta-share-tabs">
+          <button data-share-tab="live" class="active">${escapeHtml(t('publicShare.tab.live'))}</button>
+          <button data-share-tab="public">${escapeHtml(t('publicShare.tab.public'))}</button>
+        </div>` : ''}
 
         <div data-share-body></div>
       </div>
@@ -2573,18 +1896,15 @@ export async function openUnifiedShareModal({
 
   m.querySelector('[data-share-tab="public"]')?.addEventListener('click', async () => {
     activate('public');
-    await refreshOwnPublicShareStatusFromCloud().catch(() => {});
+    // Fast first paint, then reconcile: shares made elsewhere, stale status.
     await renderPublicTab(targetId);
+    await refreshOwnPublicShareStatusFromCloud().catch(() => {});
+    if (modal?.hidden === false && shareTarget.id === targetId && m.querySelector('[data-share-tab="public"].active')) await renderPublicTab(targetId);
   });
 
   m.querySelector('[data-share-tab="live"]')?.addEventListener('click', () => {
     activate('live');
     renderLiveTab();
-  });
-
-  m.querySelector('[data-share-tab="people"]')?.addEventListener('click', () => {
-    activate('people');
-    renderPeopleTab();
   });
 
   const wasClosed = m.hidden !== false;
@@ -2599,23 +1919,6 @@ export async function openUnifiedShareModal({
     });
   }
 
-  if (!isNote) {
-    await renderLiveTab();
-    return;
-  }
-
-  await renderPublicTab(targetId);
-
-  /*
-    Fast first paint, then reconcile with cloud.
-    This catches cloud-only shares and repairs stale local status without making
-    the dialog feel slow.
-  */
-  refreshOwnPublicShareStatusFromCloud()
-    .then(() => {
-      if (modal?.hidden === false && shareTarget.id === targetId) {
-        return renderPublicTab(targetId);
-      }
-    })
-    .catch(() => {});
+  openLinks = false;
+  await renderLiveTab();
 }

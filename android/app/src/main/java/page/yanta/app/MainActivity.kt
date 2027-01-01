@@ -31,12 +31,10 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
-import com.google.firebase.messaging.FirebaseMessaging
 import org.json.JSONObject
 import page.yanta.app.bridge.YantaJsBridge
-import page.yanta.app.notifications.ChatNotifier
 import page.yanta.app.notifications.NotificationScheduler
-import page.yanta.app.push.PushTokenStore
+import page.yanta.app.push.YantaFcmService
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 
@@ -60,40 +58,15 @@ class MainActivity : FragmentActivity() {
             dispatchNotificationStatus()
         }
 
-    private val mediaPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+    private val cameraPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
             val request = pendingWebPermissionRequest
             pendingWebPermissionRequest = null
 
             if (request == null) return@registerForActivityResult
 
-            val requestedResources = request.resources.toSet()
-            val grantedResources = mutableListOf<String>()
-
-            if (
-                PermissionRequest.RESOURCE_AUDIO_CAPTURE in requestedResources &&
-                isMicrophoneGranted()
-            ) {
-                grantedResources += PermissionRequest.RESOURCE_AUDIO_CAPTURE
-            }
-
-            if (
-                PermissionRequest.RESOURCE_VIDEO_CAPTURE in requestedResources &&
-                isCameraGranted()
-            ) {
-                grantedResources += PermissionRequest.RESOURCE_VIDEO_CAPTURE
-            }
-
-            val supportedResources = setOf(
-                PermissionRequest.RESOURCE_AUDIO_CAPTURE,
-                PermissionRequest.RESOURCE_VIDEO_CAPTURE
-            )
-
-            val hasUnsupportedResources = requestedResources.any { it !in supportedResources }
-            val allRequestedGranted = requestedResources.all { it in grantedResources }
-
-            if (!hasUnsupportedResources && allRequestedGranted) {
-                request.grant(grantedResources.toTypedArray())
+            if (isCameraRequest(request) && isCameraGranted()) {
+                request.grant(request.resources)
             } else {
                 request.deny()
             }
@@ -206,7 +179,6 @@ class MainActivity : FragmentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         configureEdgeToEdgeWindow()
-        ChatNotifier.ensureChannel(this)
 
         root = FrameLayout(this).apply {
             setBackgroundColor(DEFAULT_SYSTEM_BAR_COLOR)
@@ -234,10 +206,7 @@ class MainActivity : FragmentActivity() {
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             allowFileAccess = false
             allowContentAccess = false
-            /*
-             * Chat voice messages: recorded audio previews must be playable
-             * right after recording without an extra tap.
-             */
+            // Podcasts and videos continue with the next item without an extra tap.
             mediaPlaybackRequiresUserGesture = false
         }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
@@ -293,7 +262,6 @@ class MainActivity : FragmentActivity() {
                 syncBackCallback()
                 installAndroidSystemBarThemeSync()
                 dispatchNotificationStatus()
-                dispatchPushTokenIfChanged()
                 // A stashed widget/shortcut action is PULLED by the web layer
                 // once it is interactive; nudge it in case it already is.
                 if (pendingNativeAction != null) notifyPendingAction()
@@ -301,10 +269,6 @@ class MainActivity : FragmentActivity() {
         }
 
         onBackPressedDispatcher.addCallback(this, backCallback)
-
-        // Ensure an FCM token exists even before the first onNewToken callback.
-        FirebaseMessaging.getInstance().token
-            .addOnSuccessListener { token -> PushTokenStore.saveToken(this, token) }
 
         handleIntent(intent)
     }
@@ -319,69 +283,46 @@ class MainActivity : FragmentActivity() {
         super.onResume()
         NotificationScheduler.rescheduleFromStoreAsync(this)
         dispatchNotificationStatus()
-        dispatchPushTokenIfChanged()
-        // Token rotations while the app is open reach the web layer immediately.
-        PushTokenStore.onTokenChanged = { _ ->
-            webView.post { dispatchPushTokenIfChanged() }
-        }
+        // Back in the app, which fetches the invitations itself.
+        visible = this
+        YantaFcmService.clear(this)
     }
 
     override fun onPause() {
         super.onPause()
-        PushTokenStore.onTokenChanged = null
+        visible = null
+    }
+
+    /** A push while the app is on screen: the web layer shows it, not Android. */
+    fun dispatchInboxPush() {
+        runOnUiThread {
+            webView.evaluateJavascript(
+                "window.dispatchEvent(new CustomEvent('yanta-android-inbox'));",
+                null
+            )
+        }
     }
 
     // ------------------------------------------------------------
-    // WebChromeClient: microphone + gallery/file picker
+    // WebChromeClient: camera + gallery/file picker
     // ------------------------------------------------------------
 
     private fun createChromeClient(): WebChromeClient = object : WebChromeClient() {
 
-        /** getUserMedia (voice messages). Only trusted YANTA origins are granted. */
+        /**
+         * getUserMedia: the camera, for scanning pairing codes. Only trusted
+         * YANTA origins are granted; the microphone is never used.
+         */
         override fun onPermissionRequest(request: PermissionRequest) {
             runOnUiThread {
-                if (!isTrustedOrigin(request.origin)) {
+                if (!isTrustedOrigin(request.origin) || !isCameraRequest(request)) {
                     request.deny()
-                    return@runOnUiThread
-                }
-
-                val requestedResources = request.resources.toSet()
-
-                val supportedResources = setOf(
-                    PermissionRequest.RESOURCE_AUDIO_CAPTURE,
-                    PermissionRequest.RESOURCE_VIDEO_CAPTURE
-                )
-
-                if (requestedResources.isEmpty() || requestedResources.any { it !in supportedResources }) {
-                    request.deny()
-                    return@runOnUiThread
-                }
-
-                val missingAndroidPermissions = mutableListOf<String>()
-                val grantResources = mutableListOf<String>()
-
-                if (PermissionRequest.RESOURCE_AUDIO_CAPTURE in requestedResources) {
-                    if (isMicrophoneGranted()) {
-                        grantResources += PermissionRequest.RESOURCE_AUDIO_CAPTURE
-                    } else {
-                        missingAndroidPermissions += Manifest.permission.RECORD_AUDIO
-                    }
-                }
-
-                if (PermissionRequest.RESOURCE_VIDEO_CAPTURE in requestedResources) {
-                    if (isCameraGranted()) {
-                        grantResources += PermissionRequest.RESOURCE_VIDEO_CAPTURE
-                    } else {
-                        missingAndroidPermissions += Manifest.permission.CAMERA
-                    }
-                }
-
-                if (missingAndroidPermissions.isEmpty()) {
-                    request.grant(grantResources.toTypedArray())
+                } else if (isCameraGranted()) {
+                    request.grant(request.resources)
                 } else {
                     pendingWebPermissionRequest?.deny()
                     pendingWebPermissionRequest = request
-                    mediaPermissionLauncher.launch(missingAndroidPermissions.toTypedArray())
+                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                 }
             }
         }
@@ -433,28 +374,12 @@ class MainActivity : FragmentActivity() {
         return origin?.scheme == "https" && origin.host == yanta.host
     }
 
-    fun isMicrophoneGranted(): Boolean =
-        ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
-                PackageManager.PERMISSION_GRANTED
+    private fun isCameraRequest(request: PermissionRequest): Boolean =
+        request.resources.contentEquals(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
 
-    fun isCameraGranted(): Boolean =
+    private fun isCameraGranted(): Boolean =
         ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
                 PackageManager.PERMISSION_GRANTED
-    
-    // ------------------------------------------------------------
-    // Push token → web
-    // ------------------------------------------------------------
-
-    private fun dispatchPushTokenIfChanged() {
-        if (!pageLoaded) return
-        val token = PushTokenStore.token(this)
-        if (token.isBlank() || token == PushTokenStore.lastDispatchedToken(this)) return
-        PushTokenStore.markDispatched(this, token)
-        webView.evaluateJavascript(
-            "window.dispatchEvent(new CustomEvent('yanta-android-push-token-changed'));",
-            null
-        )
-    }
 
     // ------------------------------------------------------------
     // Window / insets / theme
@@ -519,18 +444,6 @@ class MainActivity : FragmentActivity() {
     // ------------------------------------------------------------
 
     private fun handleIntent(intent: Intent) {
-        // Chat notification tap: never reload the SPA when it is already running.
-        val chatRoomId = intent.getStringExtra(ChatNotifier.EXTRA_CHAT_ROOM_ID)
-        if (!chatRoomId.isNullOrBlank()) {
-            ChatNotifier.clear(this, chatRoomId)
-            if (pageLoaded) {
-                dispatchChatNotificationOpen(chatRoomId)
-            } else {
-                webView.loadUrl("${BuildConfig.YANTA_URL}/#chat/${Uri.encode(chatRoomId)}")
-            }
-            return
-        }
-
         // Share sheet (Web Share Target parity). The payload is stashed and the
         // web layer PULLS it once it is ready (consumeSharedPayload) — a one-shot
         // event could be lost if the SPA hasn't installed its listener yet on a
@@ -696,30 +609,8 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun dispatchChatNotificationOpen(roomId: String) {
-        webView.post {
-            webView.evaluateJavascript(
-                """
-                window.dispatchEvent(new CustomEvent('yanta-android-chat-notification-open', {
-                  detail: { roomId: ${JSONObject.quote(roomId)} }
-                }));
-                """.trimIndent(),
-                null
-            )
-        }
-    }
-
     private fun handleUri(uri: Uri, fromWebView: Boolean): Boolean {
         if (uri.scheme == "https" && uri.host == "yanta.page") {
-            /*
-             * SPA-friendly deep links: if the app shell already runs, hash-only
-             * navigation happens inside the WebView without a reload.
-             */
-            val fragment = uri.fragment.orEmpty()
-            if (!fromWebView && pageLoaded && fragment.startsWith("chat/")) {
-                dispatchChatNotificationOpen(Uri.decode(fragment.removePrefix("chat/")))
-                return true
-            }
             if (fromWebView) return false // let the WebView handle same-host links
             webView.loadUrl(uri.toString())
             return true
@@ -840,6 +731,11 @@ class MainActivity : FragmentActivity() {
     }
 
     companion object {
+        /** The activity while it is on screen. */
+        @Volatile
+        var visible: MainActivity? = null
+            private set
+
         private val HEX_RGB_REGEX = Regex("^#[0-9a-fA-F]{6}$")
         private val DEFAULT_SYSTEM_BAR_COLOR = Color.rgb(20, 20, 20)
 

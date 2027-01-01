@@ -168,7 +168,8 @@ export async function connectToShare(noteId, room, key) {
 
   // Awareness: announce a local user.
   try {
-    const me = await store.settings.get('userName', t('sharing.anonymous'));
+    // Anyone with the link can be in here, so nobody's address is shown.
+    const me = t('sharing.anonymous');
     const color = await store.settings.get('userColor', randomColor());
     provider.awareness.setLocalStateField('user', { name: me, color });
   } catch {}

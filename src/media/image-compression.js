@@ -1,6 +1,6 @@
 // ============================================================
 // YANTA — Shared image compression
-// Used by image insertion, Chat media and profile avatars.
+// Used by image insertion, recipe import and AI attachments.
 // ============================================================
 
 /**
@@ -36,7 +36,7 @@ function normalizedMime(mime = 'image/webp') {
  * Compresses an image file into a canvas-rendered Blob.
  *
  * Warum:
- * Avatars and chat images should be small, predictable and privacy-safe.
+ * Inserted images should be small, predictable and privacy-safe.
  * SVG is kept as-is because canvas-rasterizing untrusted SVG can produce
  * inconsistent browser behavior and may lose fidelity.
  */

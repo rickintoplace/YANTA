@@ -19,7 +19,7 @@ export {
 };
 
 /** Bumped by hand when a document changes in substance. */
-export const UPDATED = '2026-11-03';
+export const UPDATED = '2027-01-01';
 
 export const CONTACT_EMAIL = YANTA_LEGAL.contactEmail;
 
@@ -86,7 +86,6 @@ export const PROCESSORS = [
   ['Open-Meteo', 'weather', 'Germany', false],
   ['Nominatim / OpenStreetMap', 'geo', 'Germany / EU', false],
   ['Crossref, DataCite, OpenLibrary', 'citations', 'USA / EU', true],
-  ['Matrix homeserver (matrix.yanta.me)', 'matrix', 'EU', false],
 ];
 
 export function processorRows(purposes) {
@@ -106,9 +105,6 @@ export const THIRD_PARTY_LICENCES = [
   ['React, React DOM', 'MIT', 'https://react.dev'],
   ['Lucide icons', 'ISC', 'https://lucide.dev'],
   ['qrcode-generator', 'MIT', 'https://github.com/kazuhikoarase/qrcode-generator'],
-  ['unicode-emoji-json', 'MIT', 'https://github.com/muan/unicode-emoji-json'],
-  ['matrix-js-sdk, matrix-sdk-crypto-wasm', 'Apache-2.0', 'https://github.com/matrix-org'],
-  ['matrix-encrypt-attachment', 'Apache-2.0', 'https://github.com/matrix-org/matrix-encrypt-attachment'],
   ['Transformers.js', 'Apache-2.0', 'https://github.com/huggingface/transformers.js'],
   ['PDF.js (pdfjs-dist)', 'Apache-2.0', 'https://mozilla.github.io/pdf.js/'],
   ['Paddle.js', 'Apache-2.0', 'https://developer.paddle.com/paddlejs/overview'],

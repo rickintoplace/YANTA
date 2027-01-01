@@ -52,6 +52,7 @@ import {
 } from './calendar-registry.js';
 
 import { SPACE_REMOTE_ORIGIN } from './space-engine.js';
+import { mountedCategoryId } from './space-ids.js';
 
 const REFRESH_DEBOUNCE_MS = 250;
 
@@ -270,7 +271,7 @@ export class WorkspaceEvents {
     for (const [id, raw] of workspaceEventsMap(this.spaceId)) {
       if (isWorkspaceTombstoned(this.spaceId, 'event', id)) continue;
 
-      out.push(safeJsonClone(raw));
+      out.push(this.asLocal(raw, 'categoryId'));
     }
 
     return out;
@@ -280,10 +281,16 @@ export class WorkspaceEvents {
     const out = [];
 
     for (const [, raw] of workspaceCategoriesMap(this.spaceId)) {
-      out.push(safeJsonClone(raw));
+      out.push(this.asLocal(raw, 'id'));
     }
 
     return out;
+  }
+
+  asLocal(raw, field) {
+    const record = safeJsonClone(raw);
+    if (!this.isOwner && record[field]) record[field] = mountedCategoryId(record[field], this.spaceId);
+    return record;
   }
 
   get title() {

@@ -73,9 +73,6 @@ export default {
     manageRss: 'Permitir al asistente actualizar/gestionar Fuentes',
     addRssSources: 'Permitir al asistente añadir fuentes RSS y canales de YouTube a Fuentes',
     saveRssToNotes: 'Permitir al asistente guardar elementos de Fuentes como notas',
-    readChat: 'Permitir al asistente leer mensajes de Chat',
-    sendChat: 'Permitir al asistente enviar mensajes de Chat tras confirmación',
-    sendChatAutonomous: 'Permitir al asistente enviar mensajes de Chat sin revisión',
   },
 
   location: {

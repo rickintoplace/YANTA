@@ -1,13 +1,14 @@
 package page.yanta.app.data
 
 import android.content.Context
+import org.json.JSONObject
 
 object NativeStore {
 
     private const val PREFS = "yanta_native_store"
     private const val KEY_SNAPSHOT = "snapshot_json"
     private const val KEY_ALARM_CODES = "alarm_codes"
-    private const val KEY_CHAT_UNREAD = "chat_unread_count"
+    private const val KEY_PUSH_TEXTS = "push_texts"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -31,10 +32,12 @@ object NativeStore {
             ?.toSet()
             ?: emptySet()
 
-    fun saveChatUnreadCount(context: Context, count: Int) {
-        prefs(context).edit().putInt(KEY_CHAT_UNREAD, count.coerceAtLeast(0)).apply()
+    /** Notification texts in the app's language, from src/push/android-push.js. */
+    fun savePushTexts(context: Context, json: String) {
+        prefs(context).edit().putString(KEY_PUSH_TEXTS, json).apply()
     }
 
-    fun chatUnreadCount(context: Context): Int =
-        prefs(context).getInt(KEY_CHAT_UNREAD, 0)
+    fun pushText(context: Context, key: String): String? = runCatching {
+        JSONObject(prefs(context).getString(KEY_PUSH_TEXTS, null) ?: "{}").optString(key)
+    }.getOrNull()?.takeIf { it.isNotBlank() }
 }

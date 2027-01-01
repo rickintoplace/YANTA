@@ -336,7 +336,6 @@ self.addEventListener('notificationclick', (event) => {
 
   const data = event.notification?.data || {};
   const url = data.url || '/';
-  const roomId = data.roomId || '';
 
   event.waitUntil((async () => {
     const allClients = await clients.matchAll({
@@ -350,7 +349,6 @@ self.addEventListener('notificationclick', (event) => {
         await client.focus();
         client.postMessage({
           type: 'yanta-notification-click',
-          roomId,
           url,
         });
         return;
@@ -367,10 +365,9 @@ self.addEventListener('notificationclick', (event) => {
 // ============================================================
 // Web Push (background delivery)
 //
-// Chat pushes are content-free ("New message"). Calendar reminder pushes
-// carry a client-encrypted payload we decrypt with a device key stored in
-// IndexedDB (written by src/push/web-push-client.js) — the server never
-// sees event titles.
+// Calendar reminder pushes carry a client-encrypted payload we decrypt with a
+// device key stored in IndexedDB (written by src/push/web-push-client.js) —
+// the server never sees event titles.
 // ============================================================
 
 const PUSH_DB = 'yanta-push';
@@ -455,19 +452,21 @@ async function handlePush(event) {
     return;
   }
 
-  if (payload.kind === 'chat') {
-    const roomId = payload.roomId || '';
-
-    // A visible window already surfaces messages via the in-app path —
-    // skip the push notification to avoid noise/duplication.
-    if (await hasVisibleClient()) return;
-
+  if (payload.kind === 'inbox') {
+    // An invitation or an answer. What it says is sealed for the app; the
+    // push names the sender's address at most. An open window fetches it
+    // and says so itself.
+    const windows = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of windows) client.postMessage({ type: 'yanta-inbox' });
+    if (windows.some((c) => c.visibilityState === 'visible' || c.focused)) return;
+    const texts = (await pushDbGet('inboxTexts').catch(() => null)) || {
+      event: 'New invitation from {name}', share: '{name} wants to share something with you', reply: 'New answer to your invitation', ask: 'Open YANTA to deliver your invitation',
+    };
     await self.registration.showNotification('YANTA', {
       ...iconOpts,
-      body: 'New message',
-      // Same tag as the in-app path → collapses instead of duplicating.
-      tag: roomId ? `yanta-chat-${roomId}` : 'yanta-chat',
-      data: { url: payload.url || '/#chat', roomId },
+      body: String(texts[payload.type] || texts.reply).replace('{name}', () => String(payload.from || 'YANTA')),
+      tag: 'yanta-inbox-' + (payload.type || ''),
+      data: { url: '/?open=inbox#calendar', kind: 'inbox' },
     });
     return;
   }
@@ -537,7 +536,6 @@ async function resubscribePush() {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         deviceId: meta.deviceId,
-        pushkey: meta.pushkey,
         subscription: sub.toJSON(),
       }),
     });

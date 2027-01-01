@@ -90,9 +90,6 @@ export default {
     manageRss: 'Allow assistant to refresh/manage Sources',
     addRssSources: 'Allow assistant to add RSS feeds and YouTube channels to Sources',
     saveRssToNotes: 'Allow assistant to save Sources items as notes',
-    readChat: 'Allow assistant to read Chat messages',
-    sendChat: 'Allow assistant to send Chat messages after confirmation',
-    sendChatAutonomous: 'Allow assistant to send Chat messages without review',
   },
 
   location: {

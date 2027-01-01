@@ -1,11 +1,11 @@
-// The worker stores ciphertext only. The guest key never leaves the URL
-// fragment. Space replies are attributed by the session, including readers.
+// Event links for people without an account. The worker stores ciphertext
+// only; the key never leaves the URL fragment.
 const token = /^[a-zA-Z0-9_-]{20,64}$/;
 const valid = value => typeof value === 'string' && token.test(value);
 const blob = (value, limit) => typeof value === 'string' && value.length > 0 && value.length <= limit;
 
 export async function calendarInvites(env, req, url, headers, {
-  json, requireUser, resolveSpaceAccess, requireSpaceRole, rateLimit,
+  json, requireUser, rateLimit,
 }) {
   const reply = (data, status = 200) => json(data, status, { ...headers, 'Cache-Control': 'no-store' });
   const bad = () => reply({ error: 'invalid_invitation' }, 400);
@@ -17,25 +17,6 @@ export async function calendarInvites(env, req, url, headers, {
   const method = req.method;
   const body = ['POST', 'PUT'].includes(method) ? await req.json().catch(() => null) : {};
   if (!body || typeof body !== 'object') return bad();
-
-  if (kind === 'space') {
-    const access = await resolveSpaceAccess(env, req, id);
-    requireSpaceRole(access, ['read', 'write', 'owner']);
-    if (!access.user || access.viaToken) return missing();
-    if (method === 'GET') {
-      const rows = await sql(`SELECT rowid AS cursor, channel, actor, payload, updated FROM calendar_responses
-        WHERE scope=? AND rowid>? ORDER BY rowid LIMIT 500`, id, Number(url.searchParams.get('after')) || 0).all();
-      return reply({ rows: rows.results });
-    }
-    if (method !== 'POST' || !valid(body.channel) || !blob(body.payload, 2048)) return bad();
-    const account = await sql('SELECT matrix_user_id FROM chat_accounts WHERE user_id=? AND disabled_at IS NULL', access.user.userId).first();
-    if (!account?.matrix_user_id) return missing();
-    if (!(await rateLimit(env, 'rsvp:' + access.user.userId, 120, 3600000)).ok) return reply({}, 429);
-    await sql(`INSERT INTO calendar_responses(scope,channel,actor,payload,updated)
-      VALUES(?,?,?,?,?) ON CONFLICT(scope,channel,actor) DO UPDATE SET
-      payload=excluded.payload,updated=excluded.updated`, id, body.channel, account.matrix_user_id, body.payload, now).run();
-    return reply({ ok: true, updated: now });
-  }
 
   if (kind !== 'guest') return bad();
   if (method === 'PUT' || method === 'DELETE') {

@@ -141,6 +141,8 @@ export function routineFromSkill(skill, markdown = skill?.markdown || '') {
   const when = stripQuotes(block.when);
   const events = coerceList(block.on).filter((name) => {
     if (VALID_EVENTS.has(name)) return true;
+    // Trigger of the retired chat: older routines may still name it.
+    if (name === 'chat-unread') return false;
     invalid.push(i18n('pulse.invalid.unknownTrigger', { name }));
     return false;
   });

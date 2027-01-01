@@ -1037,8 +1037,7 @@ export async function createEventAction(args = {}) {
     openNewCalendarEvent({ ...draft, suggestedAttendees: args.attendeeNames });
     return { draft: true, saved: false, needsUserReview: true };
   }
-  const name = await store.settings.get('userName', '').catch(() => '');
-  const ev = putCalendarEvent({ ...draft, organizer: defaultOrganizer(name) });
+  const ev = putCalendarEvent({ ...draft, organizer: defaultOrganizer() });
 
   if (!ev) {
     throw new Error('Could not create event');
@@ -1067,7 +1066,6 @@ export async function updateEventAction(args = {}) {
     ...(args.patch || {}),
     organizer: existing.organizer,
     attendees: existing.attendees,
-    rsvpKey: existing.rsvpKey,
     id,
   });
 

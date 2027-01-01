@@ -4,9 +4,7 @@
 // Opened at boot when the OS share sheet posted content to YANTA (see the
 // service-worker /share-target handler and the boot consumer in main.js).
 //
-// One overlay, two zones:
-//   - Chats (top):   multi-select broadcast to chat partners (needs Matrix).
-//   - Targets (bottom): one-tap smart destinations, context-ranked by payload.
+// One overlay with one-tap smart destinations, context-ranked by payload.
 //
 // Open vs. background is a deliberate per-target property:
 //   - background → routes silently, toasts "Saved", overlay closes.
@@ -23,15 +21,10 @@ import {
 import { getLocale, t } from '../i18n/index.js';
 import { openSurface } from '../ui/surface.js';
 
-import { isChatEnabled } from '../chat/chat-enabled.js';
 import { draftEventFromText } from '../calendar-text-event.js';
 import { dateOrderForLocale } from '../calendar-text-parse.js';
 import { planEventText, planLabel, runEventPlan } from './event-text-actions.js';
 import { isLikelyRecipeUrl, isUsableRecipe, parseRecipeText } from '../recipes/recipe-parse.js';
-
-// Chat modules load only when chat is on (see chat/chat-enabled.js); the
-// chats zone renders once the client is there, by which time this is set.
-let chatSend = null;
 
 const raf = () => new Promise((r) => requestAnimationFrame(r));
 
@@ -477,12 +470,8 @@ export function openShareRouter(payload) {
       return;
     }
 
-    let client = null;
     let refiningBusy = !!refining;
-    let query = '';
-    let sending = false;
     let outcome = false;
-    const selected = new Set();
 
     dialog = openSurface({
       kind: 'dialog',
@@ -529,81 +518,6 @@ export function openShareRouter(payload) {
       }
     };
 
-    const sendToSelected = async () => {
-      if (!client || sending || !selected.size) return;
-      sending = true;
-      renderSendBtn();
-      try {
-        for (const roomId of selected) {
-          if (shaped.text) await chatSend.sendTextToRoom(client, roomId, shaped.text);
-          if (shaped.imageFile) await chatSend.sendFileToRoom(client, roomId, shaped.imageFile);
-        }
-        toast(t('shareTarget.sentToChats', { count: selected.size }), 'success');
-        close(true);
-      } catch (err) {
-        sending = false;
-        renderSendBtn();
-        console.warn('[YANTA Share] chat send failed', err);
-        toast(t('shareTarget.failed'), 'error');
-      }
-    };
-
-    const renderSendBtn = () => {
-      const btn = body.querySelector('[data-send]');
-      if (!btn) return;
-      btn.disabled = sending || !selected.size;
-      btn.textContent = selected.size
-        ? t('shareTarget.sendToChats', { count: selected.size })
-        : t('shareTarget.selectChats');
-    };
-
-    const renderRows = () => {
-      const list = body.querySelector('[data-list]');
-      if (!list) return;
-
-      const rooms = chatSend.visibleRooms(client)
-        .filter((room) =>
-          !query || chatSend.roomDisplayName(client, room).toLowerCase().includes(query))
-        .sort((a, b) =>
-          Number(b.getLastActiveTimestamp?.() || 0) -
-          Number(a.getLastActiveTimestamp?.() || 0))
-        .slice(0, 60);
-
-      list.innerHTML = rooms.length
-        ? rooms.map((room) => {
-            const name = chatSend.roomDisplayName(client, room);
-            const on = selected.has(room.roomId);
-            return `
-              <button class="ysr-row${on ? ' is-selected' : ''}" type="button" data-room-id="${escapeHtml(room.roomId)}" aria-pressed="${on}">
-                <span class="ysr-avatar">${escapeHtml(name.slice(0, 2).toUpperCase())}</span>
-                <span class="ysr-name">${escapeHtml(name)}</span>
-                <span class="ysr-check">${on ? lucide('check-circle-2', 18) : lucide('circle', 18)}</span>
-              </button>`;
-          }).join('')
-        : `<p class="ys-dim">${escapeHtml(t('shareTarget.noChats'))}</p>`;
-
-      list.querySelectorAll('[data-room-id]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const id = btn.dataset.roomId;
-          if (selected.has(id)) selected.delete(id);
-          else selected.add(id);
-          renderRows();
-          renderSendBtn();
-        });
-      });
-    };
-
-    const chatsMarkup = () => `
-      <section class="ys-section">
-        <h3 class="ys-section-title">${escapeHtml(t('shareTarget.sendToChatsLabel'))}</h3>
-        <label class="ysr-search">
-          ${lucide('search', 15)}
-          <input data-search value="${escapeHtml(query)}" placeholder="${escapeHtml(t('shareTarget.searchChats'))}" aria-label="${escapeHtml(t('shareTarget.searchChats'))}" autocomplete="off" spellcheck="false">
-        </label>
-        <button class="btn primary ysr-send" data-send type="button"></button>
-        <div class="ysr-list" data-list></div>
-      </section>`;
-
     const render = () => {
       const targets = buildTargets(shaped);
 
@@ -612,8 +526,6 @@ export function openShareRouter(payload) {
           ${lucide(previewIcon(shaped), 16)}
           <span>${escapeHtml(previewLabel(shaped))}</span>
         </p>
-
-        ${client ? chatsMarkup() : ''}
 
         <section class="ys-section ysr-targets">
           ${targets.map((target) => `
@@ -629,25 +541,11 @@ export function openShareRouter(payload) {
             </button>`).join('')}
         </section>`;
 
-      body.querySelector('[data-search]')?.addEventListener('input', (e) => {
-        query = String(e.target.value || '').trim().toLowerCase();
-        renderRows();
-        requestAnimationFrame(() => {
-          const input = body.querySelector('[data-search]');
-          input?.focus();
-          input?.setSelectionRange(input.value.length, input.value.length);
-        });
-      });
-
-      body.querySelector('[data-send]')?.addEventListener('click', sendToSelected);
-
       body.querySelectorAll('[data-target]').forEach((btn) => {
         const target = targets.find((tg) => tg.id === btn.dataset.target);
         btn.addEventListener('click', () => applyTarget(target));
       });
 
-      renderRows();
-      renderSendBtn();
       if (refiningBusy) renderEventChip(true);
     };
 
@@ -669,29 +567,5 @@ export function openShareRouter(payload) {
       refiningBusy = false;
       if (!dialog.closed) renderEventChip(false);
     });
-
-    /*
-      Resolve the Matrix client lazily; re-render to reveal the chats zone
-      once it's ready (a share must not wait on chat to be usable).
-
-      With chat off there is no homeserver to reach, so this is skipped
-      entirely: no SDK load, no failing login, and the chats zone simply
-      never appears. Every other share target is unaffected.
-    */
-    if (isChatEnabled()) Promise.all([
-      import('../chat/chat-actions.js'),
-      import('../chat/chat-send.js'),
-    ])
-      .then(([actions, send]) => {
-        chatSend = send;
-        return actions.resolveMatrixClient();
-      })
-      .then((c) => {
-        if (!c || dialog.closed) return;
-        client = c;
-        render();
-        requestAnimationFrame(() => body.querySelector('[data-search]')?.focus());
-      })
-      .catch(() => {});
   });
 }

@@ -5,7 +5,6 @@
 // - Note:          #<noteId>
 // - Calendar:      #calendar
 // - Calendar Event:#calendar/<eventId>
-// - Chat:          #chat or #chat/<roomId>
 //
 // Important:
 // pushState/replaceState do NOT emit popstate.
@@ -42,7 +41,7 @@ function writeAppHistoryState(routeState, url, {
     Capture previous route BEFORE pushState/replaceState.
     Important for distinguishing a real surface change
     from an internal subroute update like:
-      #chat -> #chat/<roomId>
+      #calendar -> #calendar/<eventId>
   */
   const previousParsedRoute = parseAppHash();
   const previousSurface =
@@ -90,14 +89,6 @@ export function calendarUrl() {
   return '#calendar';
 }
 
-export function chatUrl(roomId = null) {
-  const id = String(roomId || '').trim();
-
-  return id
-    ? `#chat/${encodeURIComponent(id)}`
-    : '#chat';
-}
-
 export function dashboardState(folderId = null) {
   return {
     surface: 'dashboard',
@@ -118,16 +109,6 @@ export function calendarState() {
   };
 }
 
-export function chatState(roomId = null, extra = {}) {
-  const id = String(roomId || '').trim();
-
-  return {
-    ...extra,
-    surface: 'chat',
-    roomId: id || null,
-  };
-}
-
 export function calendarEventUrl(eventId) {
   const id = String(eventId || '').trim();
 
@@ -143,41 +124,6 @@ export function calendarEventState(eventId) {
     surface: 'calendar',
     eventId: id || null,
   };
-}
-
-/*
-  chatDepth zählt, wie viele History-Einträge zum aktuellen Chat-Besuch
-  gehören. "Close Chat" kann damit die komplette Chat-Strecke in einem
-  history.go(-chatDepth) verlassen, statt auf dem vorher geöffneten Raum
-  zu landen. 0 = Direkteinstieg (#chat/...) ohne App-Eintrag darunter.
-*/
-function currentChatHistoryDepth() {
-  return history.state?.surface === 'chat'
-    ? Math.max(0, Number(history.state.chatDepth) || 0)
-    : 0;
-}
-
-export function pushChatHistory(roomId = null, extra = {}) {
-  writeAppHistoryState(
-    chatState(roomId, {
-      chatDepth: currentChatHistoryDepth() + 1,
-      ...extra,
-    }),
-    chatUrl(roomId)
-  );
-}
-
-export function replaceChatHistory(roomId = null, extra = {}) {
-  writeAppHistoryState(
-    chatState(roomId, {
-      chatDepth: currentChatHistoryDepth(),
-      ...extra,
-    }),
-    chatUrl(roomId),
-    {
-      replace: true,
-    }
-  );
 }
 
 export function pushCalendarEventHistory(eventId) {
@@ -271,42 +217,6 @@ export function parseAppHash(hash = window.location.hash) {
       noteId: null,
       folderId: null,
       eventId: null,
-      roomId: null,
-    };
-  }
-
-  if (raw === 'chat') {
-    return {
-      surface: 'chat',
-      noteId: null,
-      folderId: null,
-      eventId: null,
-      roomId: null,
-    };
-  }
-
-  if (raw.startsWith('chat/')) {
-    return {
-      surface: 'chat',
-      noteId: null,
-      folderId: null,
-      eventId: null,
-      roomId: raw.slice('chat/'.length) || null,
-    };
-  }
-
-  /*
-    #chat-dm/<handle>: Deep-Link (z. B. aus dem Profil-QR-Code), der einen
-    neuen verschlüsselten Chat mit diesem Nutzer startet.
-  */
-  if (raw.startsWith('chat-dm/')) {
-    return {
-      surface: 'chat',
-      noteId: null,
-      folderId: null,
-      eventId: null,
-      roomId: null,
-      dmUserId: raw.slice('chat-dm/'.length) || null,
     };
   }
 
@@ -316,7 +226,6 @@ export function parseAppHash(hash = window.location.hash) {
       noteId: null,
       folderId: null,
       eventId: null,
-      roomId: null,
     };
   }
 
@@ -326,17 +235,17 @@ export function parseAppHash(hash = window.location.hash) {
       noteId: null,
       folderId: null,
       eventId: raw.slice('calendar/'.length) || null,
-      roomId: null,
     };
   }
 
-  if (raw === 'dashboard') {
+  // Links into the retired chat (#chat, #chat/<room>, #chat-dm/<handle>)
+  // land on the dashboard.
+  if (raw === 'dashboard' || /^chat(-dm)?(\/|$)/.test(raw)) {
     return {
       surface: 'dashboard',
       noteId: null,
       folderId: null,
       eventId: null,
-      roomId: null,
     };
   }
 
@@ -346,7 +255,6 @@ export function parseAppHash(hash = window.location.hash) {
       noteId: null,
       folderId: raw.slice('dashboard/'.length) || null,
       eventId: null,
-      roomId: null,
     };
   }
 
@@ -356,7 +264,6 @@ export function parseAppHash(hash = window.location.hash) {
       noteId: null,
       folderId: null,
       eventId: null,
-      roomId: null,
     };
   }
 
@@ -365,7 +272,6 @@ export function parseAppHash(hash = window.location.hash) {
     noteId: raw,
     folderId: null,
     eventId: null,
-    roomId: null,
   };
 }
 

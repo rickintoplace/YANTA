@@ -2,30 +2,23 @@
 // YANTA Dashboard — personal greeting
 //
 // Replaces the static "Notes" title on the dashboard root with a
-// time-aware greeting. The name comes from the user's own setting
-// first, then falls back to their Matrix profile; without either,
-// nameless variants are used. One greeting is picked per session so
+// time-aware greeting. The name comes from the user's own setting;
+// without one, nameless variants are used. One greeting is picked per session so
 // the title doesn't shuffle on every re-render.
 // ============================================================
 
-import { isChatEnabled } from './chat/chat-enabled.js';
 import { store } from './core.js';
 import { yantaPrompt } from './dialogs.js';
 import { getLocale, t, tList } from './i18n/index.js';
-
-export const DISPLAY_NAME_SETTING = 'user.displayName';
-
-/*
-  Warum ein Cache: Die Matrix-Session startet erst Sekunden nach dem ersten
-  Dashboard-Render (idle auto-resume + sync). Ohne Cache bliebe das Greeting
-  bei jedem Boot namenlos, obwohl der Matrix-Name bekannt ist.
-*/
-const MATRIX_NAME_CACHE_SETTING = 'chat.displayNameCache';
 
 // The greetings live in the locale catalogs (src/i18n/locales/greeting/):
 // each language has its own lists, with its own wordplay. "{name}" is
 // optional in every entry; without a known name the name segment is
 // stripped, punctuation intact.
+
+// Only the greeting uses it; other people see the account's address.
+const DISPLAY_NAME_SETTING = 'user.displayName';
+const readName = async () => String(await store.settings.get(DISPLAY_NAME_SETTING, '') || '').trim();
 
 const WEEKDAY_KEYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 
@@ -82,60 +75,13 @@ function pickTemplate() {
   return sessionTemplate;
 }
 
-async function matrixDisplayName() {
-  // Chat is off: don't load the chat stack (and the Matrix SDK) for a name.
-  if (!isChatEnabled()) return '';
-
-  try {
-    const { resolveMatrixClient } = await import('./chat/chat-actions.js');
-    const client = await resolveMatrixClient();
-    const userId = client?.getUserId?.();
-
-    if (!userId) return '';
-
-    const user = client.getUser?.(userId);
-    const display = user?.displayName || user?.rawDisplayName || '';
-
-    if (display && display !== userId) return display;
-
-    return userId.replace(/^@/, '').split(':')[0] || '';
-  } catch {
-    return '';
-  }
-}
-
-/**
- * Name priority: user-chosen display name > Matrix profile name
- * (live, falling back to the cached value from an earlier session) > none.
- */
-export async function resolveGreetingName() {
-  try {
-    const custom = String(await store.settings.get(DISPLAY_NAME_SETTING, '') || '').trim();
-    if (custom) return custom;
-  } catch {}
-
-  const live = await matrixDisplayName();
-
-  if (live) {
-    store.settings.set(MATRIX_NAME_CACHE_SETTING, live).catch(() => {});
-    return live;
-  }
-
-  try {
-    return String(await store.settings.get(MATRIX_NAME_CACHE_SETTING, '') || '').trim();
-  } catch {
-    return '';
-  }
-}
-
 let cachedGreeting = '';
 let lastOnUpdate = null;
-let chatReadyHooked = false;
 
 function refreshGreeting() {
   const template = pickTemplate();
 
-  resolveGreetingName()
+  readName()
     .then((name) => {
       const next = fillName(template, name);
 
@@ -161,19 +107,6 @@ export function currentGreeting({ onUpdate = null } = {}) {
 
   if (onUpdate) lastOnUpdate = onUpdate;
 
-  if (!chatReadyHooked) {
-    chatReadyHooked = true;
-
-    // First Matrix sync mid-session: the profile name just became known.
-    window.addEventListener('yanta-chat-ready', refreshGreeting);
-
-    // Chat removed from this device: the Matrix name is no longer known.
-    window.addEventListener('yanta-chat-deprovisioned', () => {
-      store.settings.set(MATRIX_NAME_CACHE_SETTING, '').catch(() => {});
-      refreshGreeting();
-    });
-  }
-
   refreshGreeting();
 
   return cachedGreeting;
@@ -184,8 +117,7 @@ export function currentGreeting({ onUpdate = null } = {}) {
  * Returns true when the setting changed.
  */
 export async function editGreetingDisplayName() {
-  const current = String(await store.settings.get(DISPLAY_NAME_SETTING, '') || '');
-
+  const current = await readName();
   const next = await yantaPrompt({
     title: t('dashboard.displayName.title'),
     message: t('dashboard.displayName.message'),
@@ -193,9 +125,7 @@ export async function editGreetingDisplayName() {
     initial: current,
     placeholder: t('dashboard.displayName.placeholder'),
   });
-
-  if (next === null || next === current) return false;
-
+  if (next === null || String(next).trim() === current) return false;
   await store.settings.set(DISPLAY_NAME_SETTING, String(next).trim());
 
   // Re-resolve with the new name on the next render.

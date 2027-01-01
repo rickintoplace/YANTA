@@ -70,6 +70,7 @@ import { appendCalendarFeed } from './calendar-feed.js';
 import { resolveOwnIdentity } from './space-identity.js';
 
 import { SPACE_REMOTE_ORIGIN } from './space-engine.js';
+import { mountedCategoryId } from './space-ids.js';
 
 // Origin for writes this bridge makes INTO the VaultDoc (owner side),
 // so its own vault observers can tell echo from real changes.
@@ -92,7 +93,7 @@ export class CalendarBridge {
     this.role = session.role;
     this.isOwner = session.role === 'owner';
     this.canWrite = session.role === 'owner' || session.role === 'write';
-    this.categoryId = session.record.categoryId || '';
+    this.categoryId = this.localId(session.record.categoryId);
 
     this.identity = '';
     this.doc = null;
@@ -109,6 +110,15 @@ export class CalendarBridge {
     this.feedArmed = false;
   }
 
+  /** Category ids: the owner's in the shared doc, a local one here. */
+  localId(id) {
+    return this.isOwner ? id || '' : mountedCategoryId(id, this.spaceId);
+  }
+
+  sharedId() {
+    return calendarMetaMap(this.spaceId).get('category')?.id || this.categoryId;
+  }
+
   excludedNoteIds() {
     return new Set(this.session.record.excludedNoteIds || []);
   }
@@ -121,12 +131,12 @@ export class CalendarBridge {
    * like item IDs in folder spaces).
    */
   ensureCategoryId() {
-    if (this.categoryId) return;
+    if (this.categoryId && this.categoryId === this.session.record.categoryId) return;
 
     const meta = calendarMetaMap(this.spaceId).get('category');
-    if (!meta?.id) return;
+    if (!this.categoryId && !meta?.id) return;
 
-    this.categoryId = String(meta.id);
+    this.categoryId ||= this.localId(String(meta.id));
     this.session.record.categoryId = this.categoryId;
     store.spaces.put(this.session.record).catch(() => {});
   }
@@ -198,7 +208,9 @@ export class CalendarBridge {
 
     for (const [id, raw] of calendarEventsMap(this.spaceId)) {
       if (isCalendarTombstoned(this.spaceId, 'event', id)) continue;
-      out.push(safeJsonClone(raw));
+      const record = safeJsonClone(raw);
+      record.categoryId = this.localId(record.categoryId);
+      out.push(record);
     }
 
     return out;
@@ -651,7 +663,7 @@ export class CalendarBridge {
     const record = sharedEventRecord(safeJsonClone(fullEvent));
     const existing = calendarEventsMap(this.spaceId).get(fullEvent.id);
 
-    record.categoryId = this.categoryId;
+    record.categoryId = this.sharedId();
     record.updatedBy = this.identity;
     record.createdBy = existing?.createdBy || record.createdBy || this.identity;
 
@@ -685,7 +697,7 @@ export class CalendarBridge {
     this.doc.transact(() => {
       calendarMetaMap(this.spaceId).set('category', {
         ...safeJsonClone(existing),
-        id: this.categoryId,
+        id: this.sharedId(),
         name: name || existing.name || 'Calendar',
         icon: icon === undefined ? existing.icon : icon,
         updated: nowTs(),

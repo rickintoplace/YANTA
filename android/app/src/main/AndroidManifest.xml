@@ -9,12 +9,6 @@
     <uses-permission android:name="android.permission.CAMERA" />
 
     <!--
-      Chat voice messages needed RECORD_AUDIO + MODIFY_AUDIO_SETTINGS. Chat is
-      paused (no homeserver), so the app does not ask for the microphone —
-      one sensitive permission less to declare on Google Play. Add both back
-      when chat returns.
-    -->
-    <!--
       Gallery access needs NO storage permission:
       onShowFileChooser uses the system picker (scoped storage, API 29+).
     -->
@@ -90,7 +84,13 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
-        <!-- Matrix push via FCM: works while the app is fully closed. -->
+        <!--
+          Invitations while the app is closed. Google is only asked for a push
+          token once somebody is signed in (YantaJsBridge.enablePush).
+        -->
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
         <service
             android:name=".push.YantaFcmService"
             android:exported="false">
@@ -98,12 +98,6 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
-        <meta-data
-            android:name="com.google.firebase.messaging.default_notification_channel_id"
-            android:value="chat_messages" />
-        <meta-data
-            android:name="com.google.firebase.messaging.default_notification_icon"
-            android:resource="@drawable/ic_notification" />
 
         <receiver
             android:name=".notifications.AlarmReceiver"

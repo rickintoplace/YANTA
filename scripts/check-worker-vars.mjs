@@ -4,7 +4,7 @@
 // `wrangler deploy` replaces ALL plain-text vars with what the
 // config declares — a var that only ever existed in the Cloudflare
 // dashboard is wiped without a word. That happened once (Paddle
-// billing, the VAPID public key, Matrix admin and RSS limits all
+// billing, the VAPID public key and the RSS limits all
 // vanished), so every deploy now diffs the live version against
 // wrangler.toml first.
 //
@@ -85,11 +85,22 @@ try {
   process.exit(0);
 }
 
+// Removed from wrangler.toml on purpose; the next deploy drops them.
+const RETIRED = new Set([
+  'MATRIX_HS_URL',
+  'MATRIX_SERVER_NAME',
+  'MATRIX_SKIP_AVAILABLE_CHECK',
+  'MATRIX_ADMIN_ROOM_ID',
+  'MATRIX_ADMIN_DEACTIVATE_COMMAND',
+  'PUSH_GATEWAY_URL',
+]);
+
 const config = configVars();
 const problems = [];
 
 for (const [name, value] of Object.entries(live.vars)) {
   if (!(name in config)) {
+    if (RETIRED.has(name)) continue;
     problems.push(`  ${name} would be REMOVED (live value: ${JSON.stringify(value)})`);
   } else if (config[name] !== value) {
     problems.push(`  ${name} would change: ${JSON.stringify(value)} → ${JSON.stringify(config[name])}`);

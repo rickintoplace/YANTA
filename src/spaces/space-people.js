@@ -1,4 +1,4 @@
-import { accountUri } from '../calendar-account.js';
+import { accountId } from '../inbox/account.js';
 // ============================================================
 // YANTA Shared Spaces — people (roster, profiles, activity)
 //
@@ -11,12 +11,14 @@ import { accountUri } from '../calendar-account.js';
 // owner publishes it into a tiny per-space Y.Doc that travels through
 // the very same end-to-end encrypted channel as the content:
 //
-//   roster    matrixUserId -> { role, at }      (owner writes)
-//   profiles  identity     -> { name, avatar }  (each writer writes its
+//   roster    account id   -> { role, at, emailHash, aliases }
+//                                               (owner writes; the owner's
+//                                                own key is its identity)
+//   profiles  identity     -> { name, mailId }  (each writer writes its
 //                                                own; the owner fills in
 //                                                what it knows for the
 //                                                rest, so read-only
-//                                                members have a face too)
+//                                                members have a name too)
 //   activity  itemKey      -> { by, at }        (writers stamp their own
 //                                                edits; itemKey is the
 //                                                doc's space-stable
@@ -30,11 +32,12 @@ import { accountUri } from '../calendar-account.js';
 import * as Y from 'yjs';
 import { IndexeddbPersistence } from '../sync2/y-idb-persistence.js';
 
-import { state, store } from '../core.js';
+import { state } from '../core.js';
 
 import {
-  peekMatrixClient,
   peekOwnIdentity,
+  isOwnIdentity,
+  formerIdentities,
   hydrateOwnIdentity,
   resolveOwnIdentity,
   ownIdentityOrLabel,
@@ -124,8 +127,8 @@ export async function attachSpacePeople(session) {
 
   publishOwnProfile(spaceId);
 
-  // First mount on a device without chat: the identity (account e-mail)
-  // needs one request; publish once it is known.
+  // First mount on a device: the identity needs one request; publish once
+  // it is known.
   if (!peekOwnIdentity()) {
     resolveOwnIdentity().then(() => publishOwnProfile(spaceId)).catch(() => {});
   }
@@ -181,20 +184,6 @@ function canWrite(session) {
   return session?.role === 'owner' || session?.role === 'write';
 }
 
-function matrixProfile(client, userId) {
-  try {
-    const user = client?.getUser?.(userId);
-    if (!user) return null;
-
-    return {
-      name: String(user.displayName || '').trim(),
-      avatar: String(user.avatarUrl || '').startsWith('mxc://') ? String(user.avatarUrl) : '',
-    };
-  } catch {
-    return null;
-  }
-}
-
 function writeProfile(doc, id, profile, { self = false } = {}) {
   const profiles = profilesMap(doc);
   const existing = profiles.get(id);
@@ -206,7 +195,6 @@ function writeProfile(doc, id, profile, { self = false } = {}) {
   if (
     existing &&
     existing.name === profile.name &&
-    existing.avatar === profile.avatar &&
     (!profile.mailId || existing.mailId === profile.mailId) &&
     !!existing.self === self
   ) {
@@ -218,37 +206,23 @@ function writeProfile(doc, id, profile, { self = false } = {}) {
 }
 
 /**
- * Publish this participant's own name and avatar. Silently does nothing
- * until the chat session is up — `yanta-chat-ready` retries it, and a
- * read-only member cannot write to the space at all.
+ * Publish who this participant is: the address is also the name. Does nothing until the account is
+ * known — `yanta-account-changed` retries it — and a read-only member
+ * cannot write to the space at all.
  */
-let plainDisplayName = '';
-if (typeof window !== 'undefined') {
-  store.settings.get('userName', '').then((name) => { plainDisplayName = String(name || '').trim(); }).catch(() => {});
-}
-
 export function publishOwnProfile(spaceId) {
   const session = state.spaces.get(spaceId);
   const doc = docFor(spaceId);
-
-  if (!doc || !canWrite(session)) return;
-
-  const client = peekMatrixClient();
   const id = peekOwnIdentity();
 
-  if (!id) return;
+  if (!doc || !id || !canWrite(session)) return;
 
-  // No chat: a plain profile — the display name, or the e-mail's name part.
-  const profile = client
-    ? matrixProfile(client, id)
-    : { name: plainDisplayName || String(id).split('@')[0] || id, avatar: '' };
-  if (!profile) return;
+  // The account id is what lets others invite me (src/inbox/inbox.js).
+  const mailId = accountId();
+  const profile = { name: id, ...(mailId && { mailId }) };
 
   doc.transact(() => {
-    // A writer without Matrix can be reached from this encrypted profile.
-    // Readers never need to publish an address to view a space.
-    const mailId = !id.startsWith('@') && accountUri().slice(6);
-    writeProfile(doc, id, mailId ? { ...profile, mailId } : profile, { self: true });
+    writeProfile(doc, id, profile, { self: true });
   }, PEOPLE_ORIGIN);
 }
 
@@ -265,49 +239,56 @@ export async function publishSpaceRoster(spaceId, members = []) {
   if (!doc || session?.role !== 'owner') return;
 
   const me = await ownIdentityOrLabel();
-  const client = peekMatrixClient();
+  const roster = rosterMap(doc);
 
-  // id -> { role, emailHash, aliases }: the hashes and aliases let every
-  // participant fold one person's several names into one entry.
-  const next = new Map();
+  /*
+    Entries of a person keep the names they were known by: events and
+    activity are stamped with the name of their time (a Matrix ID until
+    2027, the e-mail address since), and must still find their author.
+  */
+  const aliasesFor = (id, emailHash, extra = []) => {
+    const names = new Set(extra);
+    for (const [key, entry] of roster) {
+      if (key !== id && !(emailHash && entry?.emailHash === emailHash)) continue;
+      names.add(key);
+      for (const alias of entry?.aliases || []) names.add(alias);
+    }
+    names.delete(id);
+    names.delete('');
+    return [...names].sort();
+  };
+
+  const next = new Map(); // id -> { role, emailHash, aliases }
 
   if (me && me !== ANONYMOUS_IDENTITY_LABEL) {
-    next.set(me, {
-      role: 'owner',
-      emailHash: members.owner?.emailHash || '',
-      aliases: [members.owner?.matrixUserId].filter((a) => a && a !== me),
-    });
+    const emailHash = members.owner?.emailHash || '';
+    next.set(me, { role: 'owner', emailHash, aliases: aliasesFor(me, emailHash, [members.owner?.userId || '', ...formerIdentities()]) });
   }
 
   for (const member of members) {
-    const id = String(member.matrixUserId || '').trim();
-    if (!id || id === me) continue;
+    const id = String(member.userId || '').trim();
+    if (!id || isOwnIdentity(id)) continue;
 
-    next.set(id, { role: member.role === 'write' ? 'write' : 'read', emailHash: member.emailHash || '', aliases: [] });
+    const emailHash = member.emailHash || '';
+    next.set(id, { role: member.role === 'write' ? 'write' : 'read', emailHash, aliases: aliasesFor(id, emailHash) });
   }
 
   doc.transact(() => {
-    const roster = rosterMap(doc);
-
     for (const [id, entry] of next) {
-      const { role } = entry;
       const existing = roster.get(id);
 
       if (
-        existing?.role !== role ||
+        existing?.role !== entry.role ||
         (entry.emailHash && existing?.emailHash !== entry.emailHash) ||
         JSON.stringify(existing?.aliases || []) !== JSON.stringify(entry.aliases)
       ) {
-        roster.set(id, { role, at: existing?.at || Date.now(), emailHash: entry.emailHash || existing?.emailHash || '', aliases: entry.aliases });
+        roster.set(id, { ...entry, at: existing?.at || Date.now(), emailHash: entry.emailHash || existing?.emailHash || '' });
       }
 
-      // Give members without a published profile a name and a face by
-      // reusing what the owner's Matrix session already knows.
-      const profile = client ? matrixProfile(client, id) : null;
-
-      if (profile && (profile.name || profile.avatar)) {
-        writeProfile(doc, id, profile, { self: id === me });
-      }
+      // A member who may only read cannot publish a name: pass on the one
+      // the owner knows from inviting them.
+      const name = members.find((m) => m.userId === id)?.name;
+      if (name) writeProfile(doc, id, { name, mailId: id });
     }
 
     for (const id of [...roster.keys()]) {
@@ -373,19 +354,40 @@ export async function recordSpaceActivity(spaceId, itemKey) {
 
 function localpart(id) {
   const raw = String(id || '');
+  // An account id names nobody: callers show a neutral word instead.
+  if (/^usr_/.test(raw)) return '';
   if (!raw.startsWith('@')) return raw;
 
   return raw.slice(1).split(':')[0] || raw;
 }
 
+/** The roster key of somebody known by any of their names. */
+function rosterKey(doc, id) {
+  const roster = rosterMap(doc);
+  if (roster.has(id)) return id;
+  const mailId = profilesMap(doc).get(id)?.mailId;
+  if (mailId && roster.has(mailId)) return mailId;
+  for (const [key, entry] of roster) {
+    if (entry?.aliases?.includes(id)) return key;
+  }
+  return '';
+}
+
 function personFrom(doc, id, role) {
-  const profile = profilesMap(doc).get(id) || null;
+  const names = new Set([id, ...(rosterMap(doc).get(rosterKey(doc, id))?.aliases || [])]);
+  let best = null;
+
+  // The name a person chose beats one somebody else passed on.
+  for (const [key, profile] of profilesMap(doc)) {
+    if (!names.has(key) && !names.has(profile?.mailId)) continue;
+    if (!best || Number(!!profile.self) - Number(!!best.self) > 0 ||
+      (!!profile.self === !!best.self && Number(profile.at || 0) > Number(best.at || 0))) best = profile;
+  }
 
   return {
     id,
     role: role || 'read',
-    name: String(profile?.name || '').trim() || localpart(id),
-    avatar: String(profile?.avatar || ''),
+    name: String(best?.name || '').trim() || localpart(id),
   };
 }
 
@@ -399,11 +401,10 @@ export function spacePeople(spaceId, { includeSelf = false } = {}) {
   const doc = docFor(spaceId);
   if (!doc) return [];
 
-  const me = peekOwnIdentity();
   const people = [];
 
   for (const [id, value] of rosterMap(doc)) {
-    if (!includeSelf && id && id === me) continue;
+    if (!includeSelf && (isOwnIdentity(id) || value?.aliases?.some(isOwnIdentity))) continue;
 
     people.push(personFrom(doc, id, value?.role));
   }
@@ -415,7 +416,7 @@ export function spacePeople(spaceId, { includeSelf = false } = {}) {
 }
 
 /**
- * One identity as this space knows it: { id, name, avatar, role, isMe }.
+ * One identity as this space knows it: { id, name, role, isMe }.
  * Synchronous (render paths). `isMe` is null while this device does not
  * know its own identity yet — "someone else" must never be a guess.
  */
@@ -425,18 +426,19 @@ export function spacePerson(spaceId, identity) {
 
   const doc = docFor(spaceId);
   const me = peekOwnIdentity();
-  const aliasesOf = (x) => (doc ? rosterMap(doc).get(x)?.aliases : null) || [];
-  let isMe = !me
-    ? null
-    : id === me || aliasesOf(me).includes(id) || aliasesOf(id).includes(me);
+  let isMe = me ? isOwnIdentity(id) : null;
 
-  if (!doc) return { id, name: localpart(id), avatar: '', role: 'write', isMe };
+  if (!doc) return { id, name: localpart(id), role: 'write', isMe };
 
-  const person = personFrom(doc, id, rosterMap(doc).get(id)?.role);
+  const key = rosterKey(doc, id);
+  const entry = rosterMap(doc).get(key);
+  const person = personFrom(doc, id, entry?.role);
 
-  // An identity from before a switch (Matrix ID → e-mail) that the roster
-  // does not alias: the name this person chose is still theirs.
   if (isMe === false) {
+    isMe = isOwnIdentity(key) || !!entry?.aliases?.some(isOwnIdentity);
+
+    // An identity from before a switch that the roster does not alias: the
+    // name this person chose is still theirs.
     const mine = String(profilesMap(doc).get(me)?.name || '').trim();
     const theirs = String(profilesMap(doc).get(id)?.name || '').trim();
     if (mine && theirs && mine === theirs) isMe = true;
@@ -481,6 +483,7 @@ export async function spaceParticipants(spaceId, { membersOnly = false } = {}) {
     profiles: new Map(profilesMap(doc).entries()),
     activity: [...activityMap(doc).values()],
     me: peekOwnIdentity(),
+    former: formerIdentities(),
   });
   // Profiles and activity outlive membership. Only the current roster
   // grants access to an invitation sent through this calendar.
@@ -492,7 +495,7 @@ export async function spaceParticipants(spaceId, { membersOnly = false } = {}) {
 }
 
 /** Pure core of spaceParticipants (tested with real space data). */
-export async function foldParticipants({ roster, profiles, activity, me = '' }) {
+export async function foldParticipants({ roster, profiles, activity, me = '', former = [] }) {
   const lastActive = new Map();
   for (const value of activity) {
     const by = String(value?.by || '');
@@ -517,6 +520,8 @@ export async function foldParticipants({ roster, profiles, activity, me = '' }) 
     if (value?.emailHash) join(id, `hash:${value.emailHash}`);
     for (const alias of value?.aliases || []) join(id, alias);
   }
+  for (const [id, profile] of profiles) join(id, profile?.mailId);
+  for (const id of former) if (ids.has(id) && ids.has(me)) join(id, me);
   for (const id of ids) {
     if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(id)) join(id, `hash:${await sha256Hex(id)}`);
   }
@@ -559,7 +564,6 @@ export async function foldParticipants({ roster, profiles, activity, me = '' }) 
       ids: members,
       role,
       name: String(best.profile?.name || '').trim() || localpart(best.id),
-      avatar: String(best.profile?.avatar || ''),
       isMe: !!me && members.includes(me),
       lastActive: Math.max(0, ...members.map((id) => lastActive.get(id) || Number(profiles.get(id)?.at || 0))),
     });
@@ -577,7 +581,6 @@ export function spaceLastEdit(spaceId, itemKey = '') {
   const doc = docFor(spaceId);
   if (!doc) return null;
 
-  const me = peekOwnIdentity();
   const key = String(itemKey || '');
 
   let best = null;
@@ -588,7 +591,7 @@ export function spaceLastEdit(spaceId, itemKey = '') {
     const by = String(value?.by || '');
     const at = Number(value?.at || 0);
 
-    if (!by || !at || (me && by === me)) continue;
+    if (!by || !at || isOwnIdentity(by)) continue;
     if (best && at <= best.at) continue;
 
     best = { by, at };
@@ -598,20 +601,18 @@ export function spaceLastEdit(spaceId, itemKey = '') {
 
   return {
     at: best.at,
-    person: personFrom(doc, best.by, rosterMap(doc).get(best.by)?.role),
+    person: personFrom(doc, best.by, rosterMap(doc).get(rosterKey(doc, best.by))?.role),
   };
 }
 
-// ---------------- chat readiness ------------------------------------
+// ---------------- account readiness ---------------------------------
 
-// Profiles need the Matrix session; spaces mount long before it exists.
+// Spaces mount long before the account has answered.
 if (typeof window !== 'undefined') {
-  window.addEventListener('yanta-chat-ready', () => {
-    hydrateOwnIdentity().then(() => {
-      for (const spaceId of entries.keys()) {
-        publishOwnProfile(spaceId);
-        refreshSpaceRoster(spaceId, { force: true }).catch(() => {});
-      }
-    });
+  window.addEventListener('yanta-own-identity-changed', () => {
+    for (const spaceId of entries.keys()) publishOwnProfile(spaceId);
+    for (const spaceId of entries.keys()) {
+      refreshSpaceRoster(spaceId, { force: true }).catch(() => {});
+    }
   });
 }

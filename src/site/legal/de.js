@@ -36,7 +36,6 @@ const PROCESSOR_PURPOSES = {
   weather: 'Wetter',
   geo: 'Manuelle Ortssuche',
   citations: 'Metadaten für Zitationen',
-  matrix: 'Ende-zu-Ende-verschlüsselter Chat',
 };
 
 function updatedLine() {
@@ -420,6 +419,7 @@ function privacyDocument() {
           ['Nutzungszähler (Speicher, Objekte, Datenvolumen, Schreibvorgänge, KI-Guthaben)', 'Durchsetzung der Tarifgrenzen, Kapazitätsplanung', 'Art. 6 Abs. 1 lit. b und lit. f — zuverlässiger Betrieb'],
           ['Gehashte IP-Adresse, Ereignistyp, Zeitstempel', 'Sicherheit, Missbrauchs- und Betrugsabwehr, Rate-Limits', 'Art. 6 Abs. 1 lit. f — Absicherung des Dienstes'],
           ['Kundennummer, Transaktions- und Abonnement-IDs', 'Zahlungen, Rechnungsstellung, Buchhaltung', 'Art. 6 Abs. 1 lit. b und lit. c — gesetzliche Aufbewahrungspflichten'],
+          ['Einladungen zu Terminen und Freigaben: wer wem wann schreibt, Ihre E-Mail-Adresse (sie wird der eingeladenen Person angezeigt) und eine pseudonyme Kennung der eingeladenen Adresse; der Inhalt ist Ende-zu-Ende-verschlüsselt', 'Zustellung der Einladungen und Antworten', 'Art. 6 Abs. 1 lit. b'],
           ['Metadaten und verschlüsselte Inhalte öffentlicher Freigaben', 'Auslieferung Ihrer Freigaben', 'Art. 6 Abs. 1 lit. b'],
           ['Feed-URLs und Abrufe (Quellen)', 'Abruf der von Ihnen abonnierten Inhalte', 'Art. 6 Abs. 1 lit. b'],
           ['KI-Eingaben und der von Ihnen gewählte Kontext', 'Beantwortung Ihrer Anfrage', 'Art. 6 Abs. 1 lit. b'],
@@ -463,9 +463,12 @@ function privacyDocument() {
         <strong>Fingerabdruck oder Gesicht</strong> entsperren, prüft Android
         das auf dem Telefon; YANTA erfährt nur, ob die Prüfung bestanden wurde,
         und der damit freigegebene Schlüssel verlässt die sichere Hardware des
-        Telefons nie. Biometrische Daten erreichen weder die App noch uns. Für
-        Push-Nachrichten meldet sich die App bei Googles Firebase Cloud
-        Messaging an und erhält dafür ein Geräte-Token.
+        Telefons nie. Biometrische Daten erreichen weder die App noch uns.
+        Sobald Sie angemeldet sind, holt sich die App bei Googles Firebase
+        Cloud Messaging ein Geräte-Token, damit Einladungen auch bei
+        geschlossener App ankommen. Über Google läuft dabei nur, dass etwas
+        angekommen ist und welcher Art (Einladung, Freigabe, Antwort) – nicht
+        von wem und nicht der Inhalt.
       </p>
 
       <h2>4. Verschlüsselung und was wir tatsächlich sehen</h2>
@@ -516,7 +519,7 @@ function privacyDocument() {
       <p>
         Wenn Sie eine KI-Antwort als beleidigend, schädlich oder falsch melden,
         werden ihr Text, der gewählte Grund und Ihr Kommentar zur Prüfung an
-        uns gesendet – sonst nichts aus Ihrem Chat oder Ihren Notizen.
+        uns gesendet – sonst nichts aus Ihrer Unterhaltung oder Ihren Notizen.
       </p>
 
       <h2>8. Cookies und wie wir zählen</h2>
@@ -567,6 +570,7 @@ function privacyDocument() {
           ['Kündigungs- und Widerrufserklärungen', '3 Jahre (Verjährungsfrist)'],
           ['Inhaltsmeldungen nach dem DSA', 'Bis zu 3 Jahre'],
           ['Meldungen zu KI-Antworten', 'Bis zu 12 Monate'],
+          ['Einladungen', 'Bis zur Kontolöschung einer der beiden Seiten; an Adressen ohne Konto 90 Tage'],
           ['Öffentliche Freigaben', 'Bis zum Widerruf oder zur Kontolöschung'],
         ]
       )}
@@ -969,7 +973,6 @@ export const forms = {
       'Geräte, Sitzungen und Push-Abonnements',
       'Von Ihnen erstellte öffentliche Freigaben und Präsentationssitzungen',
       'Geteilte Bereiche, die Ihnen gehören, sowie Ihre Mitgliedschaften',
-      'Ihr YANTA-Chat-Konto auf dem Matrix-Homeserver',
     ],
     staysHeading: 'Was wir behalten müssen — und warum',
     staysCols: ['Daten', 'Grund'],

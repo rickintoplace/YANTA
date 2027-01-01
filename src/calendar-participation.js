@@ -1,18 +1,23 @@
-import { ownAccount } from './calendar-account.js';
-// Read model only. Answers never replace the editor's participant list.
-import { peekOwnIdentity } from './spaces/space-identity.js';
-
+// Who takes part in an event: a read model. Answers arrive through the inbox
+// or a guest link and never replace the list the organiser keeps.
+import { accountEmail, accountUri, ownAccount, emailUri } from './inbox/account.js';
+import { isOwnIdentity } from './spaces/space-identity.js';
 import { t } from './i18n/index.js';
 
-export function defaultOrganizer(name = '', id = peekOwnIdentity()) {
-  const localName = name || id.split(':')[0].replace(/^@/, '').split('@')[0];
+/** Me as the organiser. Others know me by my address. */
+export function defaultOrganizer() {
   return {
-    name: localName || t('invite.me'),
-    uri: id.startsWith('@') ? 'matrix:' + id : 'urn:yanta:local',
+    name: accountEmail() || t('invite.me'),
+    uri: accountUri() || 'urn:yanta:local',
     status: 'accepted',
     role: 'chair',
   };
 }
+
+const LEGACY = 'matrix:';
+/** Me, also in entries from the time people were Matrix accounts. */
+export const isSelf = person => ownAccount(person) ||
+  String(person?.uri || '').startsWith(LEGACY) && isOwnIdentity(person.uri.slice(LEGACY.length));
 
 const responses = new Map();
 const pending = new Map();
@@ -22,7 +27,7 @@ export function setGuestInvitations(links) {
   for (const link of links) {
     if (!link.email || link.deleted || link.expires <= Date.now()) continue;
     const people = pending.get(link.eventId) || [];
-    people.push({ guest: true, name: link.email, uri: 'guest:' + link.id + ':guest', status: 'pending' });
+    people.push({ guest: true, name: link.email, uri: emailUri(link.email), status: 'pending' });
     pending.set(link.eventId, people);
   }
 }
@@ -48,8 +53,27 @@ export function rememberResponse(eventId, person, occurrence, updated) {
   return previous?.person.status !== person.status || previous?.person.message !== person.message;
 }
 
+/**
+ * Everything one person answered to an event: `status` for all of it, `dates`
+ * for single occurrences of a series. Replaces what they said before.
+ */
+export function rememberAnswer(eventId, person, dates = {}, updated = 0) {
+  const rows = responses.get(eventId);
+  const key = personId(person);
+  if (rows) {
+    for (const [id, row] of rows) {
+      if (row.occurrence && personId(row.person) === key && !dates[row.occurrence] && row.updated < updated) rows.delete(id);
+    }
+  }
+  let changed = rememberResponse(eventId, person, '', updated);
+  for (const [day, status] of Object.entries(dates)) {
+    changed = rememberResponse(eventId, { ...person, status }, day, updated) || changed;
+  }
+  return changed;
+}
+
 export function participantsFor(ev) {
-  const people = new Map([...(ev.attendees || []), ...(pending.get(masterId(ev)) || [])].map(p => [personId(p), p]));
+  const people = new Map([...(pending.get(masterId(ev)) || []), ...(ev.attendees || [])].map(p => [personId(p), p]));
   const rows = responses.get(masterId(ev));
   if (rows) {
     for (const { person, occurrence } of rows.values()) {
@@ -65,8 +89,9 @@ export function participantsFor(ev) {
 
 export function participationForAi(ev) {
   const compact = p => ({
-    name: p.guest && p.name?.includes('@') ? p.name.split('@')[0] : p.name || p.email || '',
-    ...(ownAccount(p) || p.uri === 'matrix:' + peekOwnIdentity() || (p.uri === 'urn:yanta:local' && !ev.spaceId) ? { isMe: true } : {}),
+    // An address is private; the name in front of it says who is meant.
+    name: String(p.name || p.email || '').split('@')[0],
+    ...(isSelf(p) || (p.uri === 'urn:yanta:local' && !ev.spaceId) ? { isMe: true } : {}),
     status: p.status || 'pending',
     role: p.role || 'required',
     ...(p.guest ? { unverified: true } : {}),

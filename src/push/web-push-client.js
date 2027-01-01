@@ -2,7 +2,7 @@
 // YANTA — Web Push client
 //
 // Subscribes this browser/PWA to Web Push and registers the subscription
-// with the Cloud Worker so chat messages and calendar reminders can be
+// with the Cloud Worker so calendar reminders can be
 // delivered even when the app is closed.
 //
 // Requires a YANTA Cloud login (the Worker is cookie-session authed).
@@ -14,7 +14,6 @@
 import { apiFetch, YANTA_CLOUD_BASE_URL } from '../cloud/cloud-api.js';
 
 const DEVICE_ID_KEY = 'yanta.push.deviceId.v1';
-const PUSHKEY_KEY = 'yanta.push.pushkey.v1';
 const ACTIVE_KEY = 'yanta.push.active.v1';
 
 const PUSH_DB = 'yanta-push';
@@ -72,11 +71,6 @@ export function pushDeviceId() {
   return persisted(DEVICE_ID_KEY, randomId);
 }
 
-/** Stable opaque pushkey the Matrix web pusher uses. */
-export function pushKey() {
-  return persisted(PUSHKEY_KEY, randomId);
-}
-
 function setActive(active) {
   try {
     if (active) localStorage.setItem(ACTIVE_KEY, '1');
@@ -116,18 +110,12 @@ async function getPushConfig() {
   const res = await apiFetch('/api/push/config').catch(() => null);
   cachedConfig = {
     vapidPublicKey: import.meta.env.VITE_VAPID_PUBLIC_KEY || res?.vapidPublicKey || '',
-    gatewayUrl: res?.gatewayUrl || '',
   };
   return cachedConfig;
 }
 
 export async function getVapidPublicKey() {
   return (await getPushConfig()).vapidPublicKey;
-}
-
-/** Matrix push gateway URL the web chat pusher points at. */
-export async function getPushGatewayUrl() {
-  return (await getPushConfig()).gatewayUrl;
 }
 
 /** True once the Worker has a VAPID key configured (push is available). */
@@ -163,6 +151,9 @@ async function idbGet(key) {
     r.onerror = () => reject(r.error);
   });
 }
+
+/** Notification texts in the app's language; the service worker has none. */
+export const storePushTexts = (texts) => idbPut('inboxTexts', texts);
 
 async function idbPut(key, value) {
   const db = await openPushDb();
@@ -259,6 +250,16 @@ async function existingSubscription() {
   return { reg, sub };
 }
 
+function registerSubscription(sub) {
+  return apiFetch('/api/push/subscribe', {
+    method: 'POST',
+    body: {
+      deviceId: pushDeviceId(),
+      subscription: sub.toJSON(),
+    },
+  });
+}
+
 /**
  * Subscribes to Web Push and registers with the Worker. Requires a granted
  * notification permission and a signed-in Cloud session.
@@ -306,18 +307,10 @@ export async function subscribeWebPush() {
   await idbPut('meta', {
     vapidKey: vapid,
     deviceId: pushDeviceId(),
-    pushkey: pushKey(),
     apiBase: YANTA_CLOUD_BASE_URL,
   });
 
-  await apiFetch('/api/push/subscribe', {
-    method: 'POST',
-    body: {
-      deviceId: pushDeviceId(),
-      pushkey: pushKey(),
-      subscription: sub.toJSON(),
-    },
-  });
+  await registerSubscription(sub);
 
   forgetUploadedSchedule();
   setActive(true);
@@ -356,10 +349,7 @@ export async function refreshPushActiveState() {
   // Re-register with the server so it always has the current device id +
   // endpoint (heals stale rows from earlier deviceId schemes / rotations).
   if (sub) {
-    apiFetch('/api/push/subscribe', {
-      method: 'POST',
-      body: { deviceId: pushDeviceId(), pushkey: pushKey(), subscription: sub.toJSON() },
-    }).catch(() => {});
+    registerSubscription(sub).catch(() => {});
   }
 
   return active;

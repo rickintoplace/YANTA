@@ -26,7 +26,7 @@ function round(value) {
 }
 
 /**
- * Validates and trims an untrusted place object (vault, chat embed, import).
+ * Validates and trims an untrusted place object (vault, import).
  * Returns null when it carries no usable coordinates.
  */
 export function normalizePlace(raw) {

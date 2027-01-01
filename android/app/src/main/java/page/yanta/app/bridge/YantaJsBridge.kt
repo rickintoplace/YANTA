@@ -1,15 +1,14 @@
 package page.yanta.app.bridge
 
-import android.os.Build
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import com.google.firebase.messaging.FirebaseMessaging
 import org.json.JSONObject
-import page.yanta.app.BuildConfig
 import page.yanta.app.MainActivity
 import page.yanta.app.data.NativeStore
-import page.yanta.app.notifications.ChatNotifier
+import page.yanta.app.notifications.NotificationChannels
 import page.yanta.app.notifications.NotificationScheduler
-import page.yanta.app.push.PushTokenStore
+import page.yanta.app.push.YantaFcmService
 import page.yanta.app.shortcuts.YantaShortcuts
 import page.yanta.app.widgets.YantaWidgetUpdater
 
@@ -114,81 +113,31 @@ class YantaJsBridge(
     fun consumePendingAction(): String = activity.takePendingActionJson()
 
     // ------------------------------------------------------------
-    // Chat push (Matrix HTTP pusher config)
+    // Push (src/push/android-push.js)
     // ------------------------------------------------------------
 
     /**
-     * Contract expected by src/native/android-bridge.js → androidChatPushConfig().
-     * Returns "null" until the FCM token exists (first token arrives async).
-     * The web layer retries on yanta-chat-ready and on token-change events.
+     * Somebody is signed in: get this phone's push token. It arrives as the
+     * event yanta-android-push-token. `texts` are the notification texts.
      */
     @JavascriptInterface
-    fun getChatPushConfig(): String {
-        val token = PushTokenStore.token(activity)
-        if (token.isBlank()) return "null"
-        return JSONObject()
-            .put("pushkey", token)
-            .put("gatewayUrl", BuildConfig.YANTA_PUSH_GATEWAY_URL)
-            .put("appId", "page.yanta.app")
-            .put("deviceName", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
-            .toString()
+    fun enablePush(texts: String) {
+        NativeStore.savePushTexts(activity, texts)
+        NotificationChannels.ensure(activity)
+        FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+            val detail = JSONObject().put("token", token)
+            webView.evaluateJavascript(
+                "window.dispatchEvent(new CustomEvent('yanta-android-push-token',{detail:$detail}))",
+                null
+            )
+        }
     }
 
-    // ------------------------------------------------------------
-    // Chat notifications (app open — web has decrypted content)
-    // ------------------------------------------------------------
-
-    /**
-     * Payload from chat-notifications.js:
-     * { roomId, eventId, title, body, roomName, sender, url, ts }
-     */
+    /** Signed out: the token dies, and with it everything still on its way. */
     @JavascriptInterface
-    fun showChatNotification(json: String) {
-        val payload = runCatching { JSONObject(json) }.getOrNull() ?: return
-        val roomId = payload.optString("roomId")
-        if (roomId.isBlank()) return
-        ChatNotifier.showMessage(
-            context = activity,
-            roomId = roomId,
-            title = payload.optString("title", "New message"),
-            body = payload.optString("body", ""),
-            timestamp = payload.optLong("ts", System.currentTimeMillis()),
-        )
-    }
-
-    /** Empty roomId clears all chat notifications. */
-    @JavascriptInterface
-    fun clearChatNotifications(roomId: String) {
-        ChatNotifier.clear(activity, roomId)
-    }
-
-    /**
-     * Launcher badges on modern Android derive from active notifications;
-     * the count is persisted so future badge APIs/widgets can use it.
-     */
-    @JavascriptInterface
-    fun setChatUnreadCount(count: String) {
-        NativeStore.saveChatUnreadCount(activity, count.toIntOrNull() ?: 0)
-    }
-
-    // ------------------------------------------------------------
-    // Chat media capabilities (mic / gallery)
-    // ------------------------------------------------------------
-
-    /**
-     * Contract expected by androidChatMediaStatus() in android-bridge.js.
-     * filePickerSupported is always true: gallery access uses the system
-     * file chooser / photo picker and needs no storage permission on API 29+.
-     */
-
-    @JavascriptInterface
-    fun getChatMediaStatus(): String {
-        return JSONObject()
-            .put("micGranted", activity.isMicrophoneGranted())
-            .put("cameraGranted", activity.isCameraGranted())
-            .put("filePickerSupported", true)
-            .put("storageGranted", true)
-            .toString()
+    fun disablePush() {
+        FirebaseMessaging.getInstance().deleteToken()
+        activity.runOnUiThread { YantaFcmService.clear(activity) }
     }
 
     // ------------------------------------------------------------

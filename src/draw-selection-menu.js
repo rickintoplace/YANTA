@@ -49,7 +49,7 @@ const SELECTION_TOOLS = new Set(['selection', 'lasso']);
   Copy formats, most useful first:
   - json  Excalidraw's own clipboard payload — pastes back into any drawing
           (this one, another YANTA drawing, excalidraw.com) fully editable.
-  - png   A real image on the clipboard — pastes into YANTA Chat, Slack, docs.
+  - png   A real image on the clipboard — pastes into Slack, docs.
   - svg   Vector markup as text — for code, Markdown and design tools.
 */
 const COPY_FORMATS = [

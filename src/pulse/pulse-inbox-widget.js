@@ -1,4 +1,4 @@
-import { renderInboxSections } from '../calendar-inbox-ui.js';
+import { INBOX_CHANGES, renderInboxSections } from '../calendar-inbox-ui.js';
 // ============================================================
 // YANTA Pulse — the Inbox widget
 //
@@ -526,8 +526,7 @@ async function renderPulseInbox() {
 
   const onChanged = () => {
     if (!section.isConnected) {
-      window.removeEventListener('yanta-pulse-inbox-changed', onChanged);
-      window.removeEventListener('yanta-space-changed', onChanged);
+      for (const type of ['yanta-pulse-inbox-changed', ...INBOX_CHANGES]) window.removeEventListener(type, onChanged);
       seen.disconnect();
       return;
     }
@@ -535,8 +534,7 @@ async function renderPulseInbox() {
     refresh().catch(() => {});
   };
 
-  window.addEventListener('yanta-pulse-inbox-changed', onChanged);
-  window.addEventListener('yanta-space-changed', onChanged);
+  for (const type of ['yanta-pulse-inbox-changed', ...INBOX_CHANGES]) window.addEventListener(type, onChanged);
 
   await refresh();
 

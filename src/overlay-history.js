@@ -138,7 +138,7 @@ export function pushOverlayState(id, data = {}, {
   history[method](state, '', location.href);
 }
 
-export function replaceOverlayState(id, data = {}) {
+function replaceOverlayState(id, data = {}) {
   pushOverlayState(id, data, {
     replace: true,
   });
@@ -194,7 +194,7 @@ export function swapOverlay(id, { from, to } = {}) {
  * pushes the history entry and routes device-back/ESC into `close`.
  *
  * Only for overlays that a direct user action opens. One that a route
- * restores (the chat onboarding modal, for instance) must go through
+ * restores must go through
  * registerOverlayRoute instead — it would otherwise re-push its entry
  * while the route reopens it, and Back would appear to do nothing.
  *
@@ -322,7 +322,7 @@ export function setupOverlayHistoryRouter() {
       /*
         Wichtig: window-Level-Handler (main.js handleGlobalKey) dürfen dieses
         ESC nicht zusätzlich interpretieren. Sonst schließt ESC auf einem
-        Overlay (z. B. Chat-Settings) gleichzeitig die darunterliegende
+        Overlay (z. B. einem Dialog) gleichzeitig die darunterliegende
         Surface — doppelte Navigation.
       */
       e.stopPropagation();

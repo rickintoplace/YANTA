@@ -30,18 +30,18 @@ export async function mountGuest(id) {
       ['Office 365', outlookCalendarEventUrl(ev, { office: true })]];
     root.innerHTML = `<strong>YANTA</strong>
       <h1>${esc(ev.title)}</h1>
-      ${ev.recurrence ? `<strong>${esc(t('invite.all'))}</strong>` : ''}
       <p>${esc(format(ev.start))}${ev.end && ev.end !== ev.start ? ' – ' + esc(format(ev.end)) : ''}
-      ${ev.allDay ? '' : '<br>' + esc(Intl.DateTimeFormat().resolvedOptions().timeZone)}</p>
+      ${ev.recurrence ? ' · ' + esc(t('invite.repeats')) : ''}${ev.allDay ? '' : '<br>' + esc(Intl.DateTimeFormat().resolvedOptions().timeZone)}</p>
       <p>${esc(ev.location || '')}</p><p>${esc(ev.description || '')}</p>
       ${ev.status === 'cancelled' ? esc(t('invite.cancelled')) : `
-      <form class="cal-invite-options">
+      <form>
+        <strong>${esc(t('invite.question'))}</strong>
         ${personal ? '' : `<label>${esc(t('invite.name'))}<input class="text-input" name="guest" maxlength="80" required></label>`}
         <label>${esc(t('invite.message'))}<textarea class="text-input" name="message" rows="2" maxlength="240"></textarea></label>
-        <div class="cal-reply">${responseStatuses.map(s => `<button class="btn" value="${s}">${esc(t('invite.' + s))}</button>`).join('')}</div>
+        <div class="yi-answers">${responseStatuses.map(s => `<button class="btn" value="${s}">${esc(t('invite.' + s))}</button>`).join('')}</div>
         <output role="status"></output>
       </form>
-      <div class="cal-reply">${providers.map(([name, href]) => `<a href="${escapeAttr(href)}" target="_blank" rel="noopener noreferrer">${name}</a>`).join('')}
+      <div class="yi-answers">${providers.map(([name, href]) => `<a href="${escapeAttr(href)}" target="_blank" rel="noopener noreferrer">${name}</a>`).join('')}
         <button class="btn" data-ics>ICS</button></div>`}`;
     root.querySelector('[data-ics]')?.addEventListener('click', () => exportEventsAsIcs([{ ...ev, id }]));
     const form = root.querySelector('form');

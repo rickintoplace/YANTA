@@ -1352,26 +1352,13 @@ a.pv-doi { color: var(--accent-2); text-decoration: none; border-bottom: 1px dot
 .ysr-preview { display: flex; align-items: center; gap: 9px; margin: 0 0 var(--space-2); color: var(--text-dim); }
 .ysr-preview svg { flex: none; color: var(--accent); }
 .ysr-preview span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); color: var(--text); }
-.ysr-search { display: flex; align-items: center; gap: var(--space-2); padding: 7px 11px; border: 1px solid var(--border); border-radius: var(--radius-control); color: var(--text-dim); }
-.ysr-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; }
-.ysr-search input:focus { outline: none; }
-.ysr-send { width: 100%; margin-top: var(--space-2); }
-.ysr-send[disabled] { opacity: .45; cursor: default; }
-.ysr-list { max-height: 40vh; overflow: auto; margin-top: var(--space-2); }
-/* Rows and targets share one shape: a full-width line that lights up on hover. */
-.ysr-row, .ysr-target {
+/* A full-width line that lights up on hover. */
+.ysr-target {
   display: flex; align-items: center; gap: 10px; width: calc(100% + 2 * var(--space-2)); margin: 0 calc(-1 * var(--space-2));
   padding: 10px var(--space-2); border: 0; border-radius: var(--radius-control); background: none;
   color: var(--text); font: inherit; text-align: left; cursor: pointer;
 }
-.ysr-row:hover, .ysr-target:hover { background: var(--bg-elev-2); }
-.ysr-row.is-selected { background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.ysr-avatar {
-  flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
-  background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--accent); font-size: var(--text-xs); font-weight: 800;
-}
-.ysr-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.ysr-check { display: inline-grid; place-items: center; color: var(--accent); }
+.ysr-target:hover { background: var(--bg-elev-2); }
 .ysr-target > svg { flex: none; color: var(--accent); }
 .ysr-target-text { display: grid; gap: 2px; min-width: 0; }
 .ysr-target-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
@@ -6016,8 +6003,8 @@ html.yanta-back-gesture-active body {
 /* ===========================================================
    People — avatars and avatar stacks
    Shared by the dashboard sharing strip and the share dialog.
-   A monogram on a stable, identity-derived tint stands in until the
-   Matrix picture is cached (src/spaces/people-avatars.js).
+   A monogram on a stable, identity-derived tint stands in until a
+   picture is cached (src/spaces/people-avatars.js).
    =========================================================== */
 
 .yanta-people-stack {

@@ -2245,16 +2245,6 @@ ${
     });
   });
 
-  async function revokeChatAccessAfterDeviceRemoval() {
-    try {
-      const mod = await import('../chat/matrix-session.js');
-      await mod.rotateChatPasswordForDeviceRemoval();
-    } catch (err) {
-      console.warn('[YANTA Cloud] Chat access rotation after device removal failed', err);
-      toast(t('sync.cloudSetup.devices.chatRevokeFailed'), 'error');
-    }
-  }
-
   modal.querySelectorAll('[data-remove-cloud-device]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const deviceId = btn.dataset.removeCloudDevice || '';
@@ -2293,21 +2283,6 @@ ${
         await cloudRemoveVaultDevice(configuredVaultId, deviceId, {
           currentDeviceId,
         });
-
-        /*
-          Cut the removed device off from Chat too. Revoking the cloud
-          device alone leaves its independent Matrix session intact, so we
-          rotate the shared Chat password (revokes all other Matrix
-          devices; remaining trusted devices silently re-login from the
-          synced Vault).
-
-          Skipped when only tidying an already-revoked row: its Chat access
-          was cut at the time, and rotating again would sign every other
-          device out for nothing.
-        */
-        if (!alreadyRevoked) {
-          await revokeChatAccessAfterDeviceRemoval();
-        }
 
         setStatus(alreadyRevoked ? t('sync.cloudSetup.devices.cleared') : t('sync.cloudSetup.devices.removedToast'), 'success');
         toast(alreadyRevoked ? t('sync.cloudSetup.devices.clearedToast') : t('sync.cloudSetup.devices.removedToast'), 'success');

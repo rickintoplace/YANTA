@@ -9,7 +9,6 @@ import {
   normalizeLucideName,
 } from './core.js';
 
-import { isChatEnabled } from './chat/chat-enabled.js';
 import { t } from './i18n/index.js';
 
 export const FLOATING_CREATE_SETTINGS_KEY = 'yanta.floatingCreate.v2';
@@ -90,18 +89,8 @@ export const FLOATING_CREATE_ACTION_CATALOG = [
     labelKey: 'floatingCreate.action.ai',
     defaultIcon: 'bot',
   },
-  /*
-    Chat omitted while chat is off — see chat/chat-enabled.js. The catalog
-    is the single source: normalizeFloatingCreateSettings() filters stored
-    actions against it, so a button someone had enabled disappears too
-    rather than becoming a dead tap target.
-  */
-  ...(isChatEnabled() ? [{
-    id: 'chat',
-    defaultLabel: 'Chat',
-    labelKey: 'floatingCreate.action.chat',
-    defaultIcon: 'messages-square',
-  }] : []),
+  // The catalog is the single source: normalizeFloatingCreateSettings()
+  // drops stored actions it does not know (the retired chat button).
 ];
 
 export const DEFAULT_FLOATING_CREATE_SETTINGS = {
@@ -153,15 +142,6 @@ export const DEFAULT_FLOATING_CREATE_SETTINGS = {
       x: 0,
       y: -73,
       order: 4,
-    },
-    {
-      id: 'chat',
-      enabled: true,
-      label: 'Chat',
-      icon: 'messages-square',
-      x: -63,
-      y: -135,
-      order: 8,
     },
     {
       id: 'capture',

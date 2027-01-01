@@ -1,5 +1,6 @@
 import { calendarInvites } from "./calendar-invites.js";
-import { calendarInbox } from "./calendar-inbox.js";
+import { fcmEndpoint, isFcmEndpoint, sendFcm } from "./fcm.js";
+import { inbox, pruneInbox, INBOX_ACCOUNT_CLEANUP } from "./inbox.js";
 import { SignalRelay, RELAY_PATH, RELAY_STATS_PATH, handleRelayRequest } from "./signal-relay.js";
 import { handleRecipeExtract } from "./recipe-extract.js";
 
@@ -797,1036 +798,6 @@ function emailDomain(email) {
   return normalizeEmail(email).split("@")[1] || "";
 }
 __name(emailDomain, "emailDomain");
-
-// ============================================================
-// Chat / Matrix Provisioning
-// ============================================================
-
-const CHAT_LOCALPART_BLOCKLIST = new Set([
-  "admin",
-  "administrator",
-  "abuse",
-  "postmaster",
-  "hostmaster",
-  "webmaster",
-  "root",
-  "support",
-  "security",
-  "noreply",
-  "no-reply",
-  "mailer-daemon",
-  "billing",
-  "legal",
-  "privacy",
-  "terms",
-  "help",
-  "contact",
-  "info",
-  "sales",
-  "team",
-  "office",
-  "hello",
-  "mail",
-  "email",
-  "smtp",
-  "imap",
-  "pop",
-  "dns",
-  "api",
-  "www",
-  "ftp",
-  "ssh",
-  "dev",
-  "test",
-  "staging",
-  "status",
-  "system",
-  "service",
-  "services",
-  "moderator",
-  "moderation",
-  "trust",
-  "safety",
-  "yanta",
-  "matrix",
-  "synapse",
-  "element",
-  "riot",
-  "server",
-  "bot",
-  "bots"
-]);
-
-function normalizeChatLocalpart(raw) {
-  return String(raw || "").trim().toLowerCase();
-}
-__name(normalizeChatLocalpart, "normalizeChatLocalpart");
-
-/**
- * Validates and normalizes a YANTA Chat localpart.
- *
- * Warum so streng:
- * These names should be usable 1:1 as future e-mail localparts
- * like rick@yanta.me. Therefore: no '+', no Unicode, no case collisions.
- */
-function validChatLocalpart(raw) {
-  const localpart = normalizeChatLocalpart(raw);
-
-  if (!localpart) {
-    return {
-      ok: false,
-      localpart,
-      reason: "missing",
-      message: "Username is required."
-    };
-  }
-
-  if (!/^[a-z0-9](?:[a-z0-9._-]{1,28})[a-z0-9]$/.test(localpart)) {
-    return {
-      ok: false,
-      localpart,
-      reason: "invalid_format",
-      message: "Username must be 3–30 characters and use lowercase letters, numbers, dot, underscore or dash."
-    };
-  }
-
-  if (localpart.includes("..")) {
-    return {
-      ok: false,
-      localpart,
-      reason: "double_dot",
-      message: "Username must not contain consecutive dots."
-    };
-  }
-
-  if (CHAT_LOCALPART_BLOCKLIST.has(localpart)) {
-    return {
-      ok: false,
-      localpart,
-      reason: "reserved",
-      message: "This username is reserved."
-    };
-  }
-
-  return {
-    ok: true,
-    localpart
-  };
-}
-__name(validChatLocalpart, "validChatLocalpart");
-
-function matrixHomeserverUrl(env) {
-  const hs = String(env.MATRIX_HS_URL || "").trim().replace(/\/+$/, "");
-
-  if (!hs) {
-    const err = new Error("MATRIX_HS_URL is not configured");
-    err.status = 500;
-    throw err;
-  }
-
-  return hs;
-}
-__name(matrixHomeserverUrl, "matrixHomeserverUrl");
-
-function matrixServerName(env) {
-  const configured = String(env.MATRIX_SERVER_NAME || "").trim();
-
-  if (configured) return configured;
-
-  try {
-    return new URL(matrixHomeserverUrl(env)).hostname;
-  } catch {
-    const err = new Error("MATRIX_SERVER_NAME is not configured");
-    err.status = 500;
-    throw err;
-  }
-}
-__name(matrixServerName, "matrixServerName");
-
-function matrixUserIdForLocalpart(env, localpart) {
-  return `@${localpart}:${matrixServerName(env)}`;
-}
-__name(matrixUserIdForLocalpart, "matrixUserIdForLocalpart");
-
-function matrixApiUrl(env, path) {
-  return `${matrixHomeserverUrl(env)}${path}`;
-}
-__name(matrixApiUrl, "matrixApiUrl");
-
-function matrixErrorMessage(data, fallback = "Matrix request failed") {
-  return (
-    data?.error ||
-    data?.message ||
-    data?.errcode ||
-    fallback
-  );
-}
-__name(matrixErrorMessage, "matrixErrorMessage");
-
-async function matrixFetchJson(env, path, {
-  method = "GET",
-  body = null,
-  token = "",
-  timeoutMs = 20_000
-} = {}) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-  try {
-    const headers = {
-      accept: "application/json"
-    };
-
-    if (body) {
-      headers["content-type"] = "application/json";
-    }
-
-    if (token) {
-      headers.authorization = `Bearer ${token}`;
-    }
-
-    const res = await fetch(matrixApiUrl(env, path), {
-      method,
-      signal: controller.signal,
-      headers,
-      body: body ? JSON.stringify(body) : null
-    });
-
-    const data = await res.json().catch(async () => ({
-      error: await res.text().catch(() => `HTTP ${res.status}`)
-    }));
-
-    return {
-      ok: res.ok,
-      status: res.status,
-      data
-    };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-__name(matrixFetchJson, "matrixFetchJson");
-
-function pickRegistrationTokenFlow(flows = []) {
-  return (Array.isArray(flows) ? flows : []).find((flow) => {
-    const stages = Array.isArray(flow?.stages) ? flow.stages : [];
-    return stages.includes("m.login.registration_token");
-  }) || null;
-}
-__name(pickRegistrationTokenFlow, "pickRegistrationTokenFlow");
-
-function nextRegistrationStage(flow, completed = []) {
-  const done = new Set(Array.isArray(completed) ? completed : []);
-  const stages = Array.isArray(flow?.stages) ? flow.stages : [];
-
-  return stages.find((stage) => !done.has(stage)) || "";
-}
-__name(nextRegistrationStage, "nextRegistrationStage");
-
-/**
- * Registers a Matrix user through the registration-token UIA flow.
- * The generated password and Matrix access token are returned once only.
- */
-async function matrixRegisterWithRegistrationToken(env, {
-  localpart,
-  password
-}) {
-  const registrationToken = String(env.MATRIX_REGISTRATION_TOKEN || "").trim();
-
-  if (!registrationToken) {
-    const err = new Error("MATRIX_REGISTRATION_TOKEN is not configured");
-    err.status = 500;
-    throw err;
-  }
-
-  const baseBody = {
-    username: localpart,
-    password,
-
-    // We need an access_token once so the client can bootstrap Matrix.
-    inhibit_login: false,
-
-    initial_device_display_name: "YANTA"
-  };
-
-  /*
-    Matrix registration is UIA-based. Some homeservers accept auth directly,
-    others first return a session plus a list of required stages.
-  */
-  let res = await matrixFetchJson(env, "/_matrix/client/v3/register?kind=user", {
-    method: "POST",
-    body: {
-      ...baseBody,
-      auth: {
-        type: "m.login.registration_token",
-        token: registrationToken
-      }
-    }
-  });
-
-  if (res.ok) {
-    return res.data;
-  }
-
-  if (res.status !== 401) {
-    const err = new Error(matrixErrorMessage(res.data, `Matrix registration failed: HTTP ${res.status}`));
-    err.status = res.status;
-    err.upstream = true;
-    err.matrixErrcode = res.data?.errcode || "";
-    throw err;
-  }
-
-  let session = res.data?.session || "";
-  let flow = pickRegistrationTokenFlow(res.data?.flows || []);
-  let completed = res.data?.completed || [];
-
-  if (!session || !flow) {
-    const err = new Error(matrixErrorMessage(res.data, "Matrix registration token flow is not available."));
-    err.status = 502;
-    throw err;
-  }
-
-  for (let i = 0; i < 6; i++) {
-    const stage = nextRegistrationStage(flow, completed);
-
-    if (!stage) {
-      const err = new Error("Matrix registration flow did not finish.");
-      err.status = 502;
-      throw err;
-    }
-
-    let auth;
-
-    if (stage === "m.login.registration_token") {
-      auth = {
-        type: "m.login.registration_token",
-        token: registrationToken,
-        session
-      };
-    } else if (stage === "m.login.dummy") {
-      auth = {
-        type: "m.login.dummy",
-        session
-      };
-    } else {
-      const err = new Error(`Unsupported Matrix registration stage: ${stage}`);
-      err.status = 502;
-      throw err;
-    }
-
-    res = await matrixFetchJson(env, "/_matrix/client/v3/register?kind=user", {
-      method: "POST",
-      body: {
-        ...baseBody,
-        auth
-      }
-    });
-
-    if (res.ok) {
-      return res.data;
-    }
-
-    if (res.status !== 401) {
-      const err = new Error(matrixErrorMessage(res.data, `Matrix registration failed: HTTP ${res.status}`));
-      err.status = res.status;
-      err.upstream = true;
-      err.matrixErrcode = res.data?.errcode || "";
-      throw err;
-    }
-
-    session = res.data?.session || session;
-    flow = pickRegistrationTokenFlow(res.data?.flows || []) || flow;
-    completed = res.data?.completed || completed;
-  }
-
-  const err = new Error("Matrix registration did not complete.");
-  err.status = 502;
-  throw err;
-}
-__name(matrixRegisterWithRegistrationToken, "matrixRegisterWithRegistrationToken");
-
-function matrixAdminRoomId(env) {
-  const roomId = String(env.MATRIX_ADMIN_ROOM_ID || "").trim();
-
-  if (!roomId) {
-    const err = new Error("MATRIX_ADMIN_ROOM_ID is not configured");
-    err.status = 500;
-    throw err;
-  }
-
-  return roomId;
-}
-__name(matrixAdminRoomId, "matrixAdminRoomId");
-
-function matrixAdminDeactivateCommand(env, matrixUserId) {
-  const template = String(
-    env.MATRIX_ADMIN_DEACTIVATE_COMMAND ||
-    "!admin users deactivate {userId}"
-  );
-
-  return template
-    .replaceAll("{userId}", matrixUserId)
-    .replaceAll("{mxid}", matrixUserId);
-}
-__name(matrixAdminDeactivateCommand, "matrixAdminDeactivateCommand");
-
-async function matrixSendAdminRoomMessage(env, body) {
-  const adminToken = String(env.MATRIX_ADMIN_TOKEN || "").trim();
-
-  if (!adminToken) {
-    const err = new Error("MATRIX_ADMIN_TOKEN is not configured");
-    err.status = 500;
-    throw err;
-  }
-
-  const roomId = matrixAdminRoomId(env);
-  const txnId = `yanta-${now()}-${randomToken(8)}`;
-
-  const path =
-    `/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}` +
-    `/send/m.room.message/${encodeURIComponent(txnId)}`;
-
-  const res = await matrixFetchJson(env, path, {
-    method: "PUT",
-    token: adminToken,
-    body: {
-      msgtype: "m.text",
-      body
-    }
-  });
-
-  if (!res.ok) {
-    const err = new Error(matrixErrorMessage(res.data, `Matrix admin room send failed: HTTP ${res.status}`));
-    err.status = res.status;
-    err.upstream = true;
-    err.matrixErrcode = res.data?.errcode || "";
-    throw err;
-  }
-
-  return res.data;
-}
-__name(matrixSendAdminRoomMessage, "matrixSendAdminRoomMessage");
-
-async function matrixFetchAdminRoomRecentMessages(env, limit = 8) {
-  const adminToken = String(env.MATRIX_ADMIN_TOKEN || "").trim();
-
-  if (!adminToken) {
-    const err = new Error("MATRIX_ADMIN_TOKEN is not configured");
-    err.status = 500;
-    throw err;
-  }
-
-  const roomId = matrixAdminRoomId(env);
-
-  const path =
-    `/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}` +
-    `/messages?dir=b&limit=${Math.max(1, Math.min(20, Number(limit || 8)))}`;
-
-  const res = await matrixFetchJson(env, path, {
-    method: "GET",
-    token: adminToken
-  });
-
-  if (!res.ok) {
-    const err = new Error(matrixErrorMessage(res.data, `Matrix admin room read failed: HTTP ${res.status}`));
-    err.status = res.status;
-    err.upstream = true;
-    err.matrixErrcode = res.data?.errcode || "";
-    throw err;
-  }
-
-  return Array.isArray(res.data?.chunk) ? res.data.chunk : [];
-}
-__name(matrixFetchAdminRoomRecentMessages, "matrixFetchAdminRoomRecentMessages");
-
-function matrixAdminMessageLooksLikeCommandFailure(body = "") {
-  const s = String(body || "").trim().toLowerCase();
-
-  return (
-    s.startsWith("error:") ||
-    s.includes("unrecognized subcommand") ||
-    s.includes("invalid value") ||
-    s.includes("missing required") ||
-    s.includes("usage: !admin")
-  );
-}
-__name(matrixAdminMessageLooksLikeCommandFailure, "matrixAdminMessageLooksLikeCommandFailure");
-
-async function matrixAssertAdminRoomCommandAccepted(env, eventId) {
-  /*
-    Admin-room APIs are asynchronous. We only do a small best-effort check:
-    if the bot immediately replies with an error after our command, fail loudly.
-    This avoids silently marking a YANTA account disabled while Matrix did nothing.
-  */
-  await new Promise((resolve) => setTimeout(resolve, 1200));
-
-  const messages = await matrixFetchAdminRoomRecentMessages(env, 10);
-
-  const ownIndex = messages.findIndex((ev) => ev?.event_id === eventId);
-
-  const candidateReplies =
-    ownIndex >= 0
-      ? messages.slice(0, ownIndex)
-      : messages.slice(0, 5);
-
-  const failure = candidateReplies.find((ev) => {
-    const sender = String(ev?.sender || "");
-    const body = ev?.content?.body || "";
-
-    return sender.includes(":") && matrixAdminMessageLooksLikeCommandFailure(body);
-  });
-
-  if (failure) {
-    const err = new Error(`Matrix admin command failed: ${failure.content?.body || "unknown error"}`);
-    err.status = 502;
-    throw err;
-  }
-
-  return true;
-}
-__name(matrixAssertAdminRoomCommandAccepted, "matrixAssertAdminRoomCommandAccepted");
-
-async function matrixDeactivateUserViaAdminRoom(env, matrixUserId, reason = "YANTA Chat deprovision") {
-  const command = matrixAdminDeactivateCommand(env, matrixUserId);
-
-  /*
-    Continuwuity does not expose Synapse's admin deactivate endpoint.
-    Admin actions are performed through the server admin room instead.
-    The command template is configurable because Continuwuity command names
-    can change between releases.
-  */
-  const sent = await matrixSendAdminRoomMessage(env, command);
-  const eventId = sent?.event_id || "";
-
-  if (eventId) {
-    await matrixAssertAdminRoomCommandAccepted(env, eventId);
-  }
-
-  return {
-    ok: true,
-    via: "admin_room",
-    eventId,
-    matrixUserId,
-    reason
-  };
-}
-__name(matrixDeactivateUserViaAdminRoom, "matrixDeactivateUserViaAdminRoom");
-
-async function matrixDeactivateUser(env, matrixUserId, reason = "YANTA Chat deprovision") {
-  const adminToken = String(env.MATRIX_ADMIN_TOKEN || "").trim();
-
-  if (!adminToken) {
-    const err = new Error("MATRIX_ADMIN_TOKEN is not configured");
-    err.status = 500;
-    throw err;
-  }
-
-  const encodedUserId = encodeURIComponent(matrixUserId);
-
-  const res = await matrixFetchJson(
-    env,
-    `/_synapse/admin/v1/deactivate/${encodedUserId}`,
-    {
-      method: "POST",
-      token: adminToken,
-      body: {
-        erase: false,
-        reason
-      }
-    }
-  );
-
-  if (res.ok) {
-    return res.data;
-  }
-
-  if (res.status === 404 && res.data?.errcode === "M_UNRECOGNIZED") {
-    console.warn("[YANTA Chat] Synapse deactivate API unavailable; falling back to admin room command", {
-      matrixUserId,
-      errcode: res.data?.errcode
-    });
-
-    return await matrixDeactivateUserViaAdminRoom(env, matrixUserId, reason);
-  }
-
-  const err = new Error(matrixErrorMessage(res.data, `Matrix deactivate failed: HTTP ${res.status}`));
-  err.status = res.status;
-  err.upstream = true;
-  err.matrixErrcode = res.data?.errcode || "";
-  throw err;
-}
-__name(matrixDeactivateUser, "matrixDeactivateUser");
-
-async function chatLocalpartD1State(env, localpart) {
-  const [reserved, account] = await Promise.all([
-    env.DB.prepare(
-      `SELECT localpart, reason
-       FROM chat_reserved_names
-       WHERE localpart = ?`
-    ).bind(localpart).first(),
-
-    env.DB.prepare(
-      `SELECT user_id, matrix_localpart, matrix_user_id, disabled_at
-       FROM chat_accounts
-       WHERE matrix_localpart = ?`
-    ).bind(localpart).first()
-  ]);
-
-  return {
-    reserved,
-    account
-  };
-}
-__name(chatLocalpartD1State, "chatLocalpartD1State");
-
-async function checkHomeserverUsernameAvailable(env, localpart) {
-  if (String(env.MATRIX_SKIP_AVAILABLE_CHECK || "0") === "1") {
-    return {
-      checked: false,
-      available: true,
-      skipped: true
-    };
-  }
-
-  try {
-    const path =
-      `/_matrix/client/v3/register/available?username=${encodeURIComponent(localpart)}`;
-
-    const res = await matrixFetchJson(env, path, {
-      method: "GET",
-      timeoutMs: 8_000
-    });
-
-    if (res.ok) {
-      return {
-        checked: true,
-        available: res.data?.available !== false
-      };
-    }
-
-    if (res.status === 404) {
-      console.warn("[YANTA Chat] Matrix availability endpoint not found", {
-        status: res.status
-      });
-
-      return {
-        checked: false,
-        available: true,
-        warning: "Homeserver availability endpoint is not available."
-      };
-    }
-
-    return {
-      checked: true,
-      available: false,
-      reason: res.data?.errcode || "homeserver_rejected",
-      message: matrixErrorMessage(res.data, "Homeserver rejected this username.")
-    };
-  } catch (err) {
-    console.warn("[YANTA Chat] Matrix availability check failed", safeErrorForLog(err));
-
-    /*
-      Availability is a helper endpoint. Provisioning remains authoritative.
-      Do not fail the UI just because an optional preflight check is down.
-    */
-    return {
-      checked: false,
-      available: true,
-      warning: "Homeserver availability check failed."
-    };
-  }
-}
-__name(checkHomeserverUsernameAvailable, "checkHomeserverUsernameAvailable");
-
-function isUniqueConstraintError(err) {
-  const msg = String(err?.message || err || "").toLowerCase();
-
-  return (
-    msg.includes("unique") ||
-    msg.includes("constraint") ||
-    msg.includes("primary key")
-  );
-}
-__name(isUniqueConstraintError, "isUniqueConstraintError");
-
-/**
- * Returns the current user's YANTA Chat / Matrix account state.
- */
-async function handleChatAccount(env, req, headers) {
-  const user = await requireUser(env, req);
-
-  const row = await env.DB.prepare(
-    `SELECT matrix_localpart, matrix_user_id, created_at, disabled_at
-     FROM chat_accounts
-     WHERE user_id = ?`
-  ).bind(user.userId).first();
-
-  return json({
-    provisioned: !!row && !row.disabled_at,
-    matrixLocalpart: row?.matrix_localpart || null,
-    matrixUserId: row?.matrix_user_id || null,
-    createdAt: row?.created_at || null,
-    disabledAt: row?.disabled_at || null,
-    homeserverUrl: matrixHomeserverUrl(env)
-  }, 200, {
-    ...headers,
-    "cache-control": "no-store"
-  });
-}
-__name(handleChatAccount, "handleChatAccount");
-
-/**
- * Checks whether a requested YANTA Chat username is available.
- */
-async function handleChatUsernameAvailable(env, req, url, headers) {
-  const user = await requireUser(env, req);
-
-  const rl = await rateLimit(
-    env,
-    `chat:username-available:user:${user.userId}`,
-    30,
-    60 * 60 * 1000
-  );
-
-  if (!rl.ok) {
-    await audit(env, req, "chat_username_available_rate_limited", user.userId, {});
-
-    return json({
-      available: false,
-      reason: "rate_limited",
-      message: "Too many username checks. Please try again later."
-    }, 429, headers);
-  }
-
-  const rawName = url.searchParams.get("name") || "";
-  const policy = validChatLocalpart(rawName);
-
-  if (!policy.ok) {
-    return json({
-      available: false,
-      localpart: policy.localpart,
-      reason: policy.reason,
-      message: policy.message,
-      homeserverUrl: matrixHomeserverUrl(env)
-    }, 200, headers);
-  }
-
-  const state = await chatLocalpartD1State(env, policy.localpart);
-
-  if (state.reserved) {
-    return json({
-      available: false,
-      localpart: policy.localpart,
-      reason: "reserved",
-      message: "This username is reserved.",
-      homeserverUrl: matrixHomeserverUrl(env)
-    }, 200, headers);
-  }
-
-  if (state.account) {
-    return json({
-      available: false,
-      localpart: policy.localpart,
-      reason: "taken",
-      message: "This username is already taken.",
-      homeserverUrl: matrixHomeserverUrl(env)
-    }, 200, headers);
-  }
-
-  const hs = await checkHomeserverUsernameAvailable(env, policy.localpart);
-
-  if (!hs.available) {
-    return json({
-      available: false,
-      localpart: policy.localpart,
-      reason: hs.reason || "homeserver_rejected",
-      message: hs.message || "This username is not available on the homeserver.",
-      homeserverChecked: hs.checked,
-      homeserverUrl: matrixHomeserverUrl(env)
-    }, 200, headers);
-  }
-
-  return json({
-    available: true,
-    localpart: policy.localpart,
-    matrixUserId: matrixUserIdForLocalpart(env, policy.localpart),
-    homeserverChecked: hs.checked,
-    warning: hs.warning || null,
-    homeserverUrl: matrixHomeserverUrl(env)
-  }, 200, headers);
-}
-__name(handleChatUsernameAvailable, "handleChatUsernameAvailable");
-
-/**
- * Provisions exactly one Matrix account for the authenticated YANTA Cloud user.
- */
-async function handleChatProvision(env, req, headers) {
-  const user = await requireUser(env, req);
-
-  const rl = await rateLimit(
-    env,
-    `chat:provision:user:${user.userId}`,
-    10,
-    60 * 60 * 1000
-  );
-
-  if (!rl.ok) {
-    await audit(env, req, "chat_provision_rate_limited", user.userId, {});
-
-    return json({
-      ok: false,
-      message: "Too many provisioning attempts. Please try again later."
-    }, 429, headers);
-  }
-
-  const body = await bodyJson(req);
-  const policy = validChatLocalpart(body.username ?? body.name);
-
-  await audit(env, req, "chat_provision_attempt", user.userId, {
-    requestedLocalpart: policy.localpart || normalizeChatLocalpart(body.username ?? body.name)
-  });
-
-  if (!policy.ok) {
-    return json({
-      ok: false,
-      reason: policy.reason,
-      message: policy.message
-    }, 400, headers);
-  }
-
-  const existingForUser = await env.DB.prepare(
-    `SELECT matrix_user_id, disabled_at
-     FROM chat_accounts
-     WHERE user_id = ?`
-  ).bind(user.userId).first();
-
-  if (existingForUser) {
-    return json({
-      ok: false,
-      message: "This YANTA account already has a Matrix account.",
-      matrixUserId: existingForUser.matrix_user_id,
-      disabledAt: existingForUser.disabled_at || null
-    }, 409, headers);
-  }
-
-  const state = await chatLocalpartD1State(env, policy.localpart);
-
-  if (state.reserved) {
-    return json({
-      ok: false,
-      reason: "reserved",
-      message: "This username is reserved."
-    }, 400, headers);
-  }
-
-  if (state.account) {
-    return json({
-      ok: false,
-      reason: "taken",
-      message: "This username is already taken."
-    }, 409, headers);
-  }
-
-  const hsAvailable = await checkHomeserverUsernameAvailable(env, policy.localpart);
-
-  if (!hsAvailable.available) {
-    return json({
-      ok: false,
-      reason: hsAvailable.reason || "homeserver_rejected",
-      message: hsAvailable.message || "This username is not available on the homeserver."
-    }, 400, headers);
-  }
-
-  const password = randomToken(48);
-
-  let registered = null;
-  let matrixUserId = matrixUserIdForLocalpart(env, policy.localpart);
-
-  try {
-    registered = await matrixRegisterWithRegistrationToken(env, {
-      localpart: policy.localpart,
-      password
-    });
-
-    matrixUserId = registered?.user_id || matrixUserId;
-
-    /*
-      Continuwuity hängt per Default-Config (new_user_displayname_suffix)
-      ein Suffix an neue Displaynames an. YANTA-Identitäten sollen exakt dem
-      gewählten Handle entsprechen, daher wird der Displayname direkt nach
-      der Registrierung explizit gesetzt. Fehler hier sind nicht fatal.
-    */
-    if (registered?.access_token) {
-      try {
-        const profileRes = await matrixFetchJson(
-          env,
-          `/_matrix/client/v3/profile/${encodeURIComponent(matrixUserId)}/displayname`,
-          {
-            method: "PUT",
-            token: registered.access_token,
-            body: {
-              displayname: policy.localpart
-            }
-          }
-        );
-
-        if (!profileRes.ok) {
-          console.warn("[YANTA Chat] Could not set initial displayname", profileRes.status);
-        }
-      } catch (err) {
-        console.warn("[YANTA Chat] Could not set initial displayname", safeErrorForLog(err));
-      }
-    }
-
-    /*
-      Zero-knowledge decision:
-      The Worker never stores the Matrix password or access_token.
-      They are returned once so the client can immediately encrypt and store
-      them locally in AP3.
-    */
-    await env.DB.prepare(
-      `INSERT INTO chat_accounts
-       (user_id, matrix_localpart, matrix_user_id, created_at)
-       VALUES (?, ?, ?, ?)`
-    ).bind(
-      user.userId,
-      policy.localpart,
-      matrixUserId,
-      now()
-    ).run();
-  } catch (err) {
-    /*
-      Only undo an account this request actually created. The derived id
-      also exists when registration itself failed — e.g. because the name
-      was taken by someone else — and deactivating it then disabled a
-      stranger's account.
-    */
-    if (registered?.user_id) {
-      try {
-        await matrixDeactivateUser(
-          env,
-          registered?.user_id || matrixUserId,
-          "YANTA compensation after D1 insert failure"
-        );
-
-        await audit(env, req, "chat_provision_compensated", user.userId, {
-          matrixUserId: registered?.user_id || matrixUserId,
-          error: err?.message || String(err)
-        });
-      } catch (deactivateErr) {
-        console.warn("[YANTA Chat] Compensation deactivate failed", safeErrorForLog(deactivateErr));
-
-        await audit(env, req, "chat_provision_compensation_failed", user.userId, {
-          matrixUserId: registered?.user_id || matrixUserId,
-          error: deactivateErr?.message || String(deactivateErr)
-        });
-      }
-    }
-
-    if (isUniqueConstraintError(err)) {
-      return json({
-        ok: false,
-        reason: "taken",
-        message: "This username was claimed just now. Please choose another one."
-      }, 409, headers);
-    }
-
-    throw err;
-  }
-
-  await audit(env, req, "chat_provision_success", user.userId, {
-    matrixUserId,
-    matrixLocalpart: policy.localpart
-  });
-
-  return json({
-    ok: true,
-    matrixUserId,
-    deviceId: registered?.device_id || "",
-    accessToken: registered?.access_token || "",
-    password,
-    homeserverUrl: matrixHomeserverUrl(env)
-  }, 200, {
-    ...headers,
-    "cache-control": "no-store"
-  });
-}
-__name(handleChatProvision, "handleChatProvision");
-
-/**
- * Deactivates the user's Matrix account but keeps the localpart reserved.
- */
-async function handleChatDeprovision(env, req, headers) {
-  const user = await requireUser(env, req);
-
-  const rl = await rateLimit(
-    env,
-    `chat:deprovision:user:${user.userId}`,
-    6,
-    60 * 60 * 1000
-  );
-
-  if (!rl.ok) {
-    await audit(env, req, "chat_deprovision_rate_limited", user.userId, {});
-
-    return json({
-      ok: false,
-      message: "Too many deprovisioning attempts. Please try again later."
-    }, 429, headers);
-  }
-
-  const row = await env.DB.prepare(
-    `SELECT matrix_localpart, matrix_user_id, disabled_at
-     FROM chat_accounts
-     WHERE user_id = ?`
-  ).bind(user.userId).first();
-
-  if (!row) {
-    return json({
-      ok: false,
-      message: "No Matrix account exists for this YANTA account."
-    }, 404, headers);
-  }
-
-  if (row.disabled_at) {
-    return json({
-      ok: true,
-      matrixUserId: row.matrix_user_id,
-      disabledAt: row.disabled_at,
-      alreadyDisabled: true
-    }, 200, headers);
-  }
-
-  await matrixDeactivateUser(env, row.matrix_user_id, "YANTA Chat deprovision");
-
-  const t = now();
-
-  await env.DB.prepare(
-    `UPDATE chat_accounts
-     SET disabled_at = COALESCE(disabled_at, ?)
-     WHERE user_id = ?`
-  ).bind(t, user.userId).run();
-
-  /*
-    Important:
-    The row remains in chat_accounts. This keeps the localpart reserved forever
-    for the future e-mail namespace.
-  */
-  await audit(env, req, "chat_deprovision_success", user.userId, {
-    matrixUserId: row.matrix_user_id,
-    matrixLocalpart: row.matrix_localpart
-  });
-
-  return json({
-    ok: true,
-    matrixUserId: row.matrix_user_id,
-    disabledAt: t
-  }, 200, {
-    ...headers,
-    "cache-control": "no-store"
-  });
-}
-__name(handleChatDeprovision, "handleChatDeprovision");
 
 // ============================================================
 // Billing / Paddle
@@ -4591,9 +3562,7 @@ async function purgeUserData(env, userId) {
     `DELETE FROM spaces WHERE owner_user_id = ?`,
 
     // Everything else hanging off the user.
-    `DELETE FROM calendar_devices WHERE account = ?`,
-    `DELETE FROM calendar_mail WHERE sender = ?`,
-    `DELETE FROM calendar_mail WHERE recipient = ?`,
+    ...INBOX_ACCOUNT_CLEANUP,
     `DELETE FROM sessions WHERE user_id = ?`,
     `DELETE FROM login_challenges WHERE email = (SELECT email FROM users WHERE id = ?)`,
     `DELETE FROM usage_current WHERE user_id = ?`,
@@ -4668,22 +3637,11 @@ async function handleAccountDelete(env, req, headers) {
     }
   }
 
-  const chat = await env.DB.prepare(
-    `SELECT matrix_user_id, disabled_at FROM chat_accounts WHERE user_id = ?`
-  ).bind(user.userId).first();
-
-  if (chat?.matrix_user_id && !chat.disabled_at) {
-    try {
-      await matrixDeactivateUser(env, chat.matrix_user_id, "YANTA account deletion");
-    } catch (err) {
-      console.error("[account-delete] matrix deactivate failed", safeErrorForLog(err));
-    }
-  }
-
   await purgeUserData(env, user.userId);
 
   const t = now();
 
+  // Left over from the chat that YANTA had until 2026; the table may be gone.
   await env.DB.prepare(
     `DELETE FROM chat_accounts WHERE user_id = ?`
   ).bind(user.userId).run().catch(() => {});
@@ -4712,8 +3670,8 @@ async function handleAccountDelete(env, req, headers) {
       html: `
         <h2>Your YANTA account is deleted</h2>
         <p>
-          We removed your encrypted sync data, vaults, devices, shares,
-          spaces and chat account. This cannot be undone.
+          We removed your encrypted sync data, vaults, devices, shares
+          and spaces. This cannot be undone.
         </p>
         <p>
           Invoices and the payment records behind them are kept for as long as
@@ -9519,7 +8477,7 @@ async function handleDeletePresentationSession(env, req, url, headers) {
 //   - member: session cookie + space_members row (read | write)
 //   - link:   bearer read/write token in a request header
 // The server never sees key material — read/decryption keys travel
-// only in URL fragments or E2EE Matrix messages.
+// only in URL fragments or sealed inbox messages (inbox.js).
 // ============================================================
 
 var SPACE_NAMESPACE = "yanta-space-v1/";
@@ -10045,13 +9003,12 @@ async function handleDeleteSpace(env, req, url, headers) {
   return json({ ok: true }, 200, headers);
 }
 
-// ---------------- space members (Matrix-ID grants) ----------------
+// ---------------- space members ----------------
 //
-// Members are YANTA users resolved from their Matrix ID via the
-// chat_accounts mapping. The server enforces their role on every
-// storage request; the space keys travel separately over E2EE Matrix
-// (the worker never sees them). Non-YANTA (federated) Matrix users
-// cannot get a member row — clients fall back to sending them a link.
+// A member row is written when somebody accepts a share invitation (see
+// inbox.js). The server enforces the role on every storage request; the
+// space keys travel end-to-end encrypted inside that invitation. People
+// without an account use the share link instead.
 
 async function requireOwnedSpace(env, user, spaceId) {
   const space = await env.DB.prepare(
@@ -10070,7 +9027,6 @@ async function requireOwnedSpace(env, user, spaceId) {
 function spaceMemberJson(row) {
   return {
     userId: row.user_id,
-    matrixUserId: row.matrix_user_id || "",
     role: row.role === "write" ? "write" : "read",
     createdAt: row.created_at,
     keyDeliveredAt: row.key_delivered_at || null
@@ -10089,10 +9045,9 @@ async function handleSpaceMembersList(env, req, url, headers, spaceId) {
   ).bind(spaceId).all();
 
   /*
-    One person may appear under several names in a space — a Matrix ID
-    from the chat era, the account e-mail since. A hash of the e-mail
-    lets the participants recognise each other's aliases without the
-    owner learning anyone's address.
+    One person may appear under several names in a space. A hash of the
+    e-mail lets the participants recognise each other's aliases without
+    the owner learning anyone's address.
   */
   const emailHash = async (email) => {
     const clean = String(email || "").trim().toLowerCase();
@@ -10101,9 +9056,6 @@ async function handleSpaceMembersList(env, req, url, headers, spaceId) {
     return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
   };
 
-  const ownerChat = await env.DB.prepare(
-    `SELECT matrix_user_id FROM chat_accounts WHERE user_id = ?`
-  ).bind(user.userId).first().catch(() => null);
   const ownerRow = await env.DB.prepare(`SELECT email FROM users WHERE id = ?`).bind(user.userId).first();
 
   const members = [];
@@ -10114,76 +9066,10 @@ async function handleSpaceMembersList(env, req, url, headers, spaceId) {
   return json({
     members,
     owner: {
-      matrixUserId: ownerChat?.matrix_user_id || "",
+      userId: user.userId,
       emailHash: await emailHash(ownerRow?.email)
     }
   }, 200, { ...headers, "cache-control": "no-store" });
-}
-
-async function handleSpaceMemberAdd(env, req, headers, spaceId) {
-  const user = await requireUser(env, req);
-  const space = await requireOwnedSpace(env, user, spaceId);
-
-  const body = await bodyJson(req);
-  const matrixUserId = String(body.matrixUserId || "").trim();
-  const role = body.role === "write" ? "write" : "read";
-
-  if (!/^@[^:\s]+:[^:\s]+$/.test(matrixUserId)) {
-    return json({ error: "invalid_matrix_user_id" }, 400, headers);
-  }
-
-  const account = await env.DB.prepare(
-    `SELECT user_id FROM chat_accounts
-     WHERE matrix_user_id = ? AND disabled_at IS NULL`
-  ).bind(matrixUserId).first();
-
-  // Federated / non-YANTA users have no cloud account to grant against.
-  // The client falls back to sharing a link over Matrix instead.
-  if (!account) {
-    return json({ ok: true, resolved: false }, 200, headers);
-  }
-
-  if (account.user_id === space.owner_user_id) {
-    return json({ error: "cannot_add_owner" }, 400, headers);
-  }
-
-  const limits = effectiveLimits(user);
-  const count = await env.DB.prepare(
-    `SELECT COUNT(*) AS n FROM space_members
-     WHERE space_id = ? AND revoked_at IS NULL`
-  ).bind(spaceId).first();
-
-  if (Number(count?.n || 0) >= limits.spaceMembersMax) {
-    return json({
-      error: "space_quota_exceeded",
-      message: `Plan allows at most ${limits.spaceMembersMax} members per space.`,
-      maxMembers: limits.spaceMembersMax
-    }, 403, headers);
-  }
-
-  const t = now();
-
-  await env.DB.prepare(
-    `INSERT INTO space_members
-     (space_id, user_id, matrix_user_id, role, invited_by, created_at)
-     VALUES (?, ?, ?, ?, ?, ?)
-     ON CONFLICT(space_id, user_id) DO UPDATE SET
-       role = excluded.role,
-       matrix_user_id = excluded.matrix_user_id,
-       revoked_at = NULL`
-  ).bind(spaceId, account.user_id, matrixUserId, role, user.userId, t).run();
-
-  await env.DB.prepare(
-    `UPDATE spaces SET updated_at = ? WHERE id = ?`
-  ).bind(t, spaceId).run();
-
-  await audit(env, req, "space_member_added", user.userId, { spaceId, role });
-
-  const row = await env.DB.prepare(
-    `SELECT * FROM space_members WHERE space_id = ? AND user_id = ?`
-  ).bind(spaceId, account.user_id).first();
-
-  return json({ ok: true, resolved: true, member: spaceMemberJson(row) }, 200, headers);
 }
 
 async function handleSpaceMemberDelete(env, req, url, headers, spaceId, memberUserId) {
@@ -10686,6 +9572,8 @@ async function signVapidAuthHeader(env, endpoint) {
 }
 
 async function sendWebPush(env, sub, payloadObj, ttl = 3600) {
+  if (isFcmEndpoint(sub.endpoint)) return sendAppPush(env, sub, payloadObj, ttl);
+
   if (!env.VAPID_PRIVATE_KEY || !env.VAPID_PUBLIC_KEY) {
     return { ok: false, reason: "no_vapid" };
   }
@@ -10724,10 +9612,23 @@ async function sendWebPush(env, sub, payloadObj, ttl = 3600) {
   return { ok: res.ok, status: res.status };
 }
 
+// The Android app: its WebView has no Web Push.
+async function sendAppPush(env, sub, payload, ttl) {
+  try {
+    const result = await sendFcm(env, sub.endpoint, payload, ttl);
+    if (result.reason === "gone") {
+      await env.DB.prepare(`DELETE FROM push_subscriptions WHERE endpoint = ?`).bind(sub.endpoint).run();
+    }
+    return result;
+  } catch (err) {
+    console.warn("[fcm] send failed", safeErrorForLog(err));
+    return { ok: false, reason: "network" };
+  }
+}
+
 async function handlePushConfig(env, req, headers) {
   return json({
     vapidPublicKey: env.VAPID_PUBLIC_KEY || "",
-    gatewayUrl: env.PUSH_GATEWAY_URL || "",
   }, 200, headers);
 }
 
@@ -10770,16 +9671,22 @@ async function handlePushSubscribe(env, req, headers) {
   const deviceId = String(body.deviceId || "").slice(0, 128);
   const pushkey = String(body.pushkey || "").slice(0, 256);
   const sub = body.subscription || {};
-  const endpoint = String(sub.endpoint || "");
+  const appEndpoint = fcmEndpoint(body.fcmToken);
+  const endpoint = appEndpoint || String(sub.endpoint || "");
   const p256dh = String(sub.keys?.p256dh || "");
   const auth = String(sub.keys?.auth || "");
 
-  if (!deviceId || !pushkey || !endpoint || !p256dh || !auth) {
+  if (!deviceId || !endpoint || (!appEndpoint && (!p256dh || !auth))) {
     return json({ ok: false, message: "invalid_subscription" }, 400, headers);
   }
 
-  if (!isAllowedPushEndpoint(endpoint)) {
+  if (!appEndpoint && !isAllowedPushEndpoint(endpoint)) {
     return json({ ok: false, message: "unsupported_push_service" }, 400, headers);
+  }
+
+  // A phone belongs to whoever is signed in on it now.
+  if (appEndpoint) {
+    await env.DB.prepare(`DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id <> ?`).bind(endpoint, user.userId).run();
   }
 
   const existing = await env.DB.prepare(
@@ -10852,9 +9759,28 @@ async function handlePushSchedule(env, req, headers) {
   return json({ ok: true, scheduled: stmts.length }, 200, headers);
 }
 
+// Tells a person's devices that something arrived. The payload says what
+// kind of thing and (for invitations) the sender's address, never content.
+// To browsers it is encrypted; the Android app gets the kind only (fcm.js).
+async function notifyUser(env, userId, payload) {
+  const subs = await env.DB.prepare(
+    `SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?
+     ORDER BY COALESCE(last_seen_at, created_at) DESC LIMIT ?`
+  ).bind(userId, PUSH_MAX_DEVICES_PER_USER).all();
+
+  await Promise.allSettled((subs?.results || []).map((sub) => sendWebPush(env, sub, payload, 86400)));
+}
+
+// Work that may outlive the response (waitUntil), keyed by its request.
+const requestContexts = new WeakMap();
+function defer(req, promise) {
+  const safe = promise.catch((err) => console.warn("[deferred]", safeErrorForLog(err)));
+  requestContexts.get(req)?.waitUntil(safe);
+}
+
 // Diagnostic: push a test notification to the caller's own subscriptions and
 // report the push service's HTTP status. Isolates the send path (VAPID +
-// encryption + endpoint) from the cron and the Matrix gateway.
+// encryption + endpoint) from the cron.
 async function handlePushTest(env, req, headers) {
   const user = await requireUser(env, req);
 
@@ -10880,43 +9806,6 @@ async function handlePushTest(env, req, headers) {
     results,
     vapidConfigured: !!(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY),
   }, 200, headers);
-}
-
-// Matrix Push Gateway API. The homeserver POSTs here (unauthenticated, keyed
-// by the opaque per-device pushkey). event_id_only → no message content ever
-// reaches the Worker.
-async function handleMatrixNotify(env, req, headers) {
-  const body = await bodyJson(req);
-  const n = body?.notification;
-  if (!n) return json({ rejected: [] }, 200, headers);
-
-  const devices = Array.isArray(n.devices) ? n.devices : [];
-  const roomId = n.room_id || "";
-  const rejected = [];
-  const results = []; // diagnostic — Synapse only reads `rejected`.
-
-  // A "clear" notification (read elsewhere) carries no event id — nothing to show.
-  const isClear = !n.event_id && n.counts && Number(n.counts.unread || 0) === 0;
-
-  for (const d of devices) {
-    const pushkey = d?.pushkey;
-    if (!pushkey) continue;
-
-    const sub = await env.DB.prepare(
-      `SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE pushkey = ?`
-    ).bind(pushkey).first();
-
-    if (!sub) { rejected.push(pushkey); results.push({ reason: "no_subscription" }); continue; }
-    if (isClear) { results.push({ reason: "clear_skipped" }); continue; }
-
-    const url = `${env.APP_ORIGIN || "https://yanta.page"}/#chat/${encodeURIComponent(roomId)}`;
-    const r = await sendWebPush(env, sub, { kind: "chat", roomId, url }, 3600);
-    results.push(r);
-    if (r.reason === "gone") rejected.push(pushkey);
-  }
-
-  console.log("[matrix notify]", JSON.stringify({ room: roomId, event: !!n.event_id, results }));
-  return json({ rejected, results }, 200, headers);
 }
 
 /*
@@ -11507,18 +10396,6 @@ async function route(req, env) {
     if (url.pathname === "/api/metrics/summary" && req.method === "GET") {
       return await handleMetricsSummary(env, req, url, headers);
     }
-    if (url.pathname === "/api/chat/account" && req.method === "GET") {
-      return handleChatAccount(env, req, headers);
-    }
-    if (url.pathname === "/api/chat/username-available" && req.method === "GET") {
-      return handleChatUsernameAvailable(env, req, url, headers);
-    }
-    if (url.pathname === "/api/chat/provision" && req.method === "POST") {
-      return handleChatProvision(env, req, headers);
-    }
-    if (url.pathname === "/api/chat/deprovision" && req.method === "POST") {
-      return handleChatDeprovision(env, req, headers);
-    }
     if (url.pathname === "/api/vaults" && req.method === "GET") {
       return handleListVaults(env, req, headers);
     }
@@ -11558,9 +10435,6 @@ async function route(req, env) {
     }
     if (url.pathname === "/api/push/test" && req.method === "POST") {
       return handlePushTest(env, req, headers);
-    }
-    if (url.pathname === "/_matrix/push/v1/notify" && req.method === "POST") {
-      return handleMatrixNotify(env, req, headers);
     }
     if (url.pathname === "/api/storage/index" && req.method === "GET") {
       return handleStorageIndex(env, req, url, headers);
@@ -11646,11 +10520,15 @@ async function route(req, env) {
       return handleYoutubeChannelVideos(env, req, url, headers);
     }
 
-    if (url.pathname.startsWith("/api/calendar-inbox/")) {
-      return await calendarInbox(env, req, url, headers, { json, requireUser, getSession, rateLimit });
+    if (url.pathname.startsWith("/api/inbox/")) {
+      return await inbox(env, req, url, headers, {
+        json, requireUser, getSession, rateLimit,
+        memberLimit: (user) => effectiveLimits(user).spaceMembersMax,
+        notify: (userId, payload) => defer(req, notifyUser(env, userId, payload)),
+      });
     }
     if (url.pathname.startsWith("/api/calendar-invites/")) {
-      return await calendarInvites(env, req, url, headers, { json, requireUser, resolveSpaceAccess, requireSpaceRole, rateLimit });
+      return await calendarInvites(env, req, url, headers, { json, requireUser, rateLimit });
     }
     // Owner Public Share APIs
     if (url.pathname === "/api/public-shares" && req.method === "GET") {
@@ -11772,9 +10650,6 @@ async function route(req, env) {
       if (!memberUserId && req.method === "GET") {
         return handleSpaceMembersList(env, req, url, headers, spaceId);
       }
-      if (!memberUserId && req.method === "POST") {
-        return handleSpaceMemberAdd(env, req, headers, spaceId);
-      }
       if (memberUserId && req.method === "DELETE") {
         return handleSpaceMemberDelete(env, req, url, headers, spaceId, decodeURIComponent(memberUserId));
       }
@@ -11814,7 +10689,7 @@ async function route(req, env) {
     console.error("[YANTA Cloud Worker]", safeErrorForLog(err));
     /*
       Statuses our own code set (401 sign-in, 403 limits, 404 …) pass
-      through. A status copied from Paddle/YouTube/Matrix does not: an
+      through. A status copied from Paddle/YouTube does not: an
       upstream 401 made the app show "sign in" for a valid session. And
       unexpected errors keep their details in the log, not the response.
     */
@@ -11901,7 +10776,8 @@ function recordUsagePoint(env, label, status, meter, startedAt) {
   } catch {}
 }
 var index_default = {
-  async fetch(req, rawEnv) {
+  async fetch(req, rawEnv, ctx) {
+    requestContexts.set(req, ctx);
     const meter = { d1: 0, r2a: 0, r2b: 0 };
     const env = meteredEnv(rawEnv, meter);
     const startedAt = Date.now();
@@ -11962,6 +10838,7 @@ var index_default = {
     if (minute === 37) {
       task("push expiry cron", () => deleteExpiredPushes(env));
       task("rate limit prune", () => pruneRateLimits(env));
+      task("inbox prune", () => pruneInbox(env));
     }
 
     // One usage point per run, after its work, labelled by what ran.

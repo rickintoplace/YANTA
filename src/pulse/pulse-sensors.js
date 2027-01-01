@@ -133,35 +133,11 @@ function notesChangedSensor(since) {
   };
 }
 
-async function chatUnreadSensor() {
-  const { chatListRoomsAction } = await import('../chat/chat-ai-actions.js');
-
-  let rooms = [];
-
-  try {
-    const result = await chatListRoomsAction({ limit: 60 });
-    rooms = Array.isArray(result?.rooms) ? result.rooms : [];
-  } catch {
-    return null;
-  }
-
-  const unread = rooms.filter((room) => Number(room.unread || 0) > 0);
-
-  if (!unread.length) return null;
-
-  return {
-    count: unread.reduce((sum, room) => sum + Number(room.unread || 0), 0),
-    summary: `Unread messages in ${unread.length} chat${unread.length === 1 ? '' : 's'}`,
-    sample: unread.slice(0, 8).map((room) => room.name || room.roomId),
-  };
-}
-
 const SENSORS = {
   [PULSE_EVENTS.RSS_NEW]: rssNewSensor,
   [PULSE_EVENTS.CALENDAR_SOON]: calendarSoonSensor,
   [PULSE_EVENTS.CALENDAR_CHANGED]: calendarChangedSensor,
   [PULSE_EVENTS.NOTES_CHANGED]: notesChangedSensor,
-  [PULSE_EVENTS.CHAT_UNREAD]: chatUnreadSensor,
 };
 
 /**

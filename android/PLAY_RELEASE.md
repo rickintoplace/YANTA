@@ -112,7 +112,7 @@ features named):
 | Email address | Yes | No | Yes (only for a cloud account) | Account management | Login codes via Resend (service provider) |
 | Other user-generated content (AI prompts) | Yes, **processed ephemerally** | No (OpenRouter is a service provider) | Yes | App functionality | Included AI only; not stored |
 | Other user-generated content (reported AI answers) | Yes | No | Yes | App functionality / safety | Only what the user chooses to report |
-| Device or other IDs | Yes | No | Yes | App functionality | Sync device id; FCM token for push |
+| Device or other IDs | Yes | No | Yes | App functionality | Sync device id; FCM token for push (signed-in users only) |
 | Files and docs / other user-generated content (synced notes, drawings, calendar) | Yes | No | Yes (only with YANTA Cloud sync) | App functionality | End-to-end encrypted: the server stores ciphertext it cannot read |
 
 Not collected: location, contacts, financial info (no purchases in the app), health,
@@ -132,9 +132,6 @@ can request deletion: Yes".
 | CAMERA | Scanning pairing QR codes, photos for notes | none |
 | RECEIVE_BOOT_COMPLETED | Re-arming reminders after a restart | none |
 | USE_BIOMETRIC (via androidx.biometric) | Unlock with fingerprint or face | none |
-
-Microphone permissions were removed while chat is paused; add them back
-(and to the data safety form) when chat returns.
 
 ## 7. Payments policy
 

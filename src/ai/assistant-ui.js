@@ -1571,12 +1571,6 @@ function toolDisplayName(name) {
     skill_view: t('ai.chat.tool.name.skillView'),
     skill_manage: t('ai.chat.tool.name.skillManage'),
 
-    chat_find_contact: t('ai.chat.tool.name.chatFindContact'),
-    chat_list_rooms: t('ai.chat.tool.name.chatListRooms'),
-    chat_read_recent_messages: t('ai.chat.tool.name.chatReadRecentMessages'),
-    chat_search_messages: t('ai.chat.tool.name.chatSearchMessages'),
-    chat_send_message: t('ai.chat.tool.name.chatSendMessage'),
-
   };
 
   return map[name] || name || t('ai.chat.tool.name.fallback');
@@ -1593,33 +1587,6 @@ function summarizeToolResult(name, data, rawContent = '') {
 
   if (toolResultIsError(data)) {
     return data.error || data.message || t('ai.chat.tool.result.failed');
-  }
-
-  if (name === 'chat_find_contact' || name === 'chat_list_rooms') {
-    const rooms = Array.isArray(data?.rooms) ? data.rooms : [];
-    return t('ai.chat.tool.result.chatRoomsFound', { count: rooms.length });
-  }
-
-  if (name === 'chat_read_recent_messages') {
-    const messages = Array.isArray(data?.messages) ? data.messages : [];
-    const roomName = data?.roomName || data?.roomId || t('ai.chat.tool.result.chatFallback');
-    return t('ai.chat.tool.result.chatMessagesRead', { count: messages.length, room: roomName });
-  }
-
-  if (name === 'chat_search_messages') {
-    const results = Array.isArray(data?.results) ? data.results : [];
-    return t('ai.chat.tool.result.chatSearchFound', { count: results.length, query: data?.query || '' });
-  }
-
-  if (name === 'chat_send_message') {
-    if (data.cancelled) return t('ai.chat.tool.result.chatSendCancelled');
-    if (data.ok) {
-      return data.autonomous
-        ? t('ai.chat.tool.result.chatSentAuto')
-        : t('ai.chat.tool.result.chatSent');
-    }
-
-    return t('ai.chat.tool.result.chatNotSent');
   }
 
   if (name === 'search_events') {
@@ -2039,95 +2006,6 @@ function renderToolRichContent(name, data) {
 
   if (!data) return null;
 
-  if (name === 'chat_find_contact' || name === 'chat_list_rooms') {
-    const rooms = Array.isArray(data?.rooms) ? data.rooms : [];
-
-    if (!rooms.length) return null;
-
-    const list = document.createElement('div');
-    list.className = 'yanta-ai-tool-list';
-
-    for (const room of rooms.slice(0, 8)) {
-      list.append(renderToolChatRoomRow(room));
-    }
-
-    if (rooms.length > 8) {
-      const more = document.createElement('div');
-      more.className = 'yanta-ai-tool-more';
-      more.textContent = t('ai.chat.common.more', { count: rooms.length - 8 });
-      list.append(more);
-    }
-
-    return list;
-  }
-
-  if (name === 'chat_read_recent_messages') {
-    const messages = Array.isArray(data?.messages) ? data.messages : [];
-
-    if (!messages.length) return null;
-
-    const list = document.createElement('div');
-    list.className = 'yanta-ai-tool-list';
-
-    for (const msg of messages.slice(-8)) {
-      list.append(renderToolChatMessageRow(msg, {
-        roomId: data.roomId || '',
-      }));
-    }
-
-    return list;
-  }
-
-  if (name === 'chat_search_messages') {
-    const results = Array.isArray(data?.results) ? data.results : [];
-
-    if (!results.length) return null;
-
-    const list = document.createElement('div');
-    list.className = 'yanta-ai-tool-list';
-
-    for (const result of results.slice(0, 8)) {
-      list.append(renderToolChatMessageRow(result, {
-        roomId: result.roomId || data.roomId || '',
-      }));
-    }
-
-    if (results.length > 8) {
-      const more = document.createElement('div');
-      more.className = 'yanta-ai-tool-more';
-      more.textContent = t('ai.chat.common.more', { count: results.length - 8 });
-      list.append(more);
-    }
-
-    return list;
-  }
-
-  if (name === 'chat_send_message') {
-    const list = document.createElement('div');
-    list.className = 'yanta-ai-tool-list';
-
-    const row = document.createElement('div');
-    row.className = 'yanta-ai-tool-row';
-
-    row.innerHTML = `
-      <span class="yanta-ai-tool-row-icon">
-        ${lucide(data?.ok ? 'send-horizontal' : 'ban', 14)}
-      </span>
-      <span class="yanta-ai-tool-row-main">
-        <strong>${escapeHtml(data?.ok ? t('ai.chat.tool.chat.sent') : data?.cancelled ? t('ai.chat.tool.chat.cancelled') : t('ai.chat.tool.chat.notSent'))}</strong>
-        <small>
-          ${data?.roomId ? escapeHtml(t('ai.chat.tool.chat.room', { room: data.roomId })) : ''}
-          ${data?.autonomous ? ` · ${escapeHtml(t('ai.chat.tool.chat.autonomous'))}` : ''}
-          ${data?.humanConfirmed ? ` · ${escapeHtml(t('ai.chat.tool.chat.confirmed'))}` : ''}
-        </small>
-        ${data?.eventId ? `<em>${escapeHtml(data.eventId)}</em>` : ''}
-      </span>
-    `;
-
-    list.append(row);
-    return list;
-  }
-
   if (name === 'search_events') {
     const events = Array.isArray(data) ? data : data.events || [];
 
@@ -2216,64 +2094,6 @@ function renderToolRichContent(name, data) {
   }
 
   return null;
-}
-
-function renderToolChatRoomRow(room) {
-  const row = document.createElement('div');
-  row.className = 'yanta-ai-tool-row';
-
-  const title = room.name || room.directUserId || room.roomId || t('ai.chat.tool.chat.fallback');
-  const subtitle = [
-    room.isDirect ? t('ai.chat.tool.chat.direct') : t('ai.chat.tool.chat.roomLabel'),
-    room.unread ? t('ai.chat.tool.chat.unread', { count: Number(room.unread) }) : '',
-    room.lastActive ? formatToolDateTime(room.lastActive) : '',
-  ].filter(Boolean).join(' · ');
-
-  row.innerHTML = `
-    <span class="yanta-ai-tool-row-icon">
-      ${lucide(room.isDirect ? 'user-round' : 'messages-square', 14)}
-    </span>
-    <span class="yanta-ai-tool-row-main">
-      <strong>${escapeHtml(title)}</strong>
-      ${subtitle ? `<small>${escapeHtml(subtitle)}</small>` : ''}
-      ${room.roomId ? `<em>${escapeHtml(room.roomId)}</em>` : ''}
-      ${room.directUserId ? `<em>${escapeHtml(room.directUserId)}</em>` : ''}
-    </span>
-  `;
-
-  return row;
-}
-
-function renderToolChatMessageRow(message, {
-  roomId = '',
-} = {}) {
-  const row = document.createElement('div');
-  row.className = 'yanta-ai-tool-row';
-
-  const text = String(
-    message.snippet ||
-    message.body ||
-    ''
-  ).trim();
-
-  const sender = message.sender || t('ai.chat.tool.chat.unknownSender');
-  const when = message.ts ? formatToolDateTime(message.ts) : '';
-  const targetRoomId = message.roomId || roomId || '';
-
-  row.innerHTML = `
-    <span class="yanta-ai-tool-row-icon">
-      ${lucide(message.isAiGenerated ? 'sparkles' : 'message-circle', 14)}
-    </span>
-    <span class="yanta-ai-tool-row-main">
-      <strong>${escapeHtml(sender)}</strong>
-      ${when ? `<small>${escapeHtml(when)}</small>` : ''}
-      ${text ? `<span>${escapeHtml(text.slice(0, 260))}</span>` : ''}
-      ${targetRoomId ? `<em>${escapeHtml(targetRoomId)}</em>` : ''}
-      ${message.eventId ? `<em>${escapeHtml(message.eventId)}</em>` : ''}
-    </span>
-  `;
-
-  return row;
 }
 
 function renderToolEventRow(ev) {
@@ -3533,7 +3353,7 @@ async function runAssistant(userText) {
             allowed: false,
             // Returned to the model, so it stays English.
             // eslint-disable-next-line yanta/no-untranslated-literal
-            reason: 'Blocked by user because external content (web, feeds or messages) is present in this chat.',
+            reason: 'Blocked by user because external content (web or feeds) is present in this chat.',
             code: 'EAI_HUMAN_BLOCKED_EXTERNAL_SOURCE_WRITE',
           };
         }

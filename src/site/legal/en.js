@@ -29,7 +29,6 @@ const PROCESSOR_PURPOSES = {
   weather: 'Weather',
   geo: 'Manual location lookup',
   citations: 'Citation metadata',
-  matrix: 'End-to-end encrypted chat',
 };
 
 function updatedLine() {
@@ -394,6 +393,7 @@ function privacyDocument() {
           ['Usage counters (storage, objects, bandwidth, writes, AI credits)', 'Enforcing plan limits, capacity planning', 'Art. 6(1)(b) and (f) — running the service reliably'],
           ['Hashed IP address, event type, timestamp', 'Security, abuse and fraud prevention, rate limits', 'Art. 6(1)(f) — securing the service'],
           ['Billing customer, transaction and subscription identifiers', 'Payments, invoicing, accounting', 'Art. 6(1)(b) and (c) — legal accounting duties'],
+          ['Invitations to events and shares: who writes to whom and when, your email address (shown to the person you invite) and a pseudonymous identifier of the invited address; the content is end-to-end encrypted', 'Delivering invitations and answers', 'Art. 6(1)(b)'],
           ['Public share metadata and encrypted payloads', 'Delivering shares you create', 'Art. 6(1)(b)'],
           ['Feed URLs and lookup requests (Sources)', 'Fetching what you subscribed to', 'Art. 6(1)(b)'],
           ['AI prompts and the context you select', 'Answering your request', 'Art. 6(1)(b)'],
@@ -433,8 +433,12 @@ function privacyDocument() {
         <strong>fingerprint or face</strong>, Android checks it on the phone;
         YANTA only learns whether the check passed, and the key it unlocks
         never leaves the phone's secure hardware. No biometric data reaches
-        the app or us. To deliver push messages, the app registers with
-        Google's Firebase Cloud Messaging, which gives it a device token.
+        the app or us.
+        Once you are signed in, the app gets a device token from Google's
+        Firebase Cloud Messaging so that invitations reach you while it is
+        closed. All that passes through Google is that something arrived and
+        of which kind (invitation, share, answer) — not who it is from and
+        not what it says.
       </p>
 
       <h2>4. Encryption and what we can actually see</h2>
@@ -484,7 +488,7 @@ function privacyDocument() {
       <p>
         If you report an AI answer as offensive, harmful or wrong, its text,
         the reason you chose and your comment are sent to us so we can review
-        it — nothing else from your chat or your notes.
+        it — nothing else from your conversation or your notes.
       </p>
 
       <h2>8. Cookies and how we count</h2>
@@ -533,6 +537,7 @@ function privacyDocument() {
           ['Cancellation and withdrawal declarations', '3 years (limitation period)'],
           ['Content notices under the DSA', 'Up to 3 years'],
           ['Reports of AI answers', 'Up to 12 months'],
+          ['Invitations', 'Until either side deletes their account; to addresses without an account, 90 days'],
           ['Public shares', 'Until revoked or the account is deleted'],
         ]
       )}
@@ -931,7 +936,6 @@ export const forms = {
       'Devices, sessions and push subscriptions',
       'Public shares and presentation sessions you created',
       'Shared spaces you own, and your membership in others',
-      'Your YANTA Chat account on the Matrix homeserver',
     ],
     staysHeading: 'What we have to keep, and why',
     staysCols: ['Data', 'Reason'],

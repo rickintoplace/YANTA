@@ -42,6 +42,7 @@ const GUARDED_MAPS = Object.freeze([
   'rssFeeds',
   'spaces',
   'eventGroups',
+  'invites',
 ]);
 
 /*

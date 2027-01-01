@@ -278,11 +278,3 @@ export async function exportRawKeyBytes(cryptoKey) {
   const raw = await crypto.subtle.exportKey('raw', cryptoKey);
   return new Uint8Array(raw);
 }
-
-export function encryptedEnvelopeToString(envelopeBytes) {
-  return utf8Decode(envelopeBytes);
-}
-
-export function encryptedEnvelopeFromString(envelopeString) {
-  return utf8Encode(String(envelopeString || ''));
-}

@@ -39,12 +39,12 @@ describe('untrusted content policy', () => {
     expect(gate(t, 'web_read', { url: 'https://news.example/story-1?leak=1234' })).toMatch(/web address/);
   });
 
-  it('chat messages and web pages taint too; own notes do not', () => {
+  it('web pages and feeds taint too; own notes do not', () => {
     const notes = createTaintTracker();
     noteToolResult(notes, 'read_note', { markdown: 'hello' });
     expect(notes.tainted).toBe(false);
 
-    for (const tool of ['web_read', 'web_search', 'chat_read_recent_messages', 'add_rss_source']) {
+    for (const tool of ['web_read', 'web_search', 'rss_read_item', 'add_rss_source']) {
       const t = createTaintTracker();
       noteToolResult(t, tool, {});
       expect(t.tainted, tool).toBe(true);

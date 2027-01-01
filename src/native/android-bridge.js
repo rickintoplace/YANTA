@@ -434,6 +434,17 @@ function handleNativeQuickAction(action = '', params = {}) {
   const normalized = String(action || '').trim();
   if (!normalized) return;
 
+  // A tap on the notification of an invitation or an answer.
+  if (normalized === 'inbox') {
+    Promise.all([import('../inbox/inbox.js'), import('../calendar-inbox-ui.js')])
+      .then(async ([{ syncInbox }, { openInvitations }]) => {
+        await syncInbox();
+        openInvitations();
+      })
+      .catch((err) => console.warn('[YANTA Android Bridge] inbox action failed', err));
+    return;
+  }
+
   // The cycle calendar's panel — offered only to those who keep one.
   if (normalized === 'cycle') {
     import('../calendar.js')
@@ -485,11 +496,6 @@ export function setupAndroidBridge() {
     openExactAlarmSettings: openAndroidExactAlarmSettings,
     syncNow: syncNativeSnapshotNow,
     syncSoon: scheduleNativeSnapshotSync,
-    chatMediaStatus: androidChatMediaStatus,
-    showChatNotification: androidShowChatNotification,
-    clearChatNotifications: androidClearChatNotifications,
-    chatPushConfig: androidChatPushConfig,
-    setChatUnreadCount: androidSetChatUnreadCount,
     handleDeepLink: handleAndroidDeepLink,
   };
 
@@ -523,15 +529,6 @@ export function setupAndroidBridge() {
     handleAndroidDeepLink(e.detail?.url || e.detail?.hash || '');
   });
 
-  window.addEventListener('yanta-android-chat-notification-open', (e) => {
-    const roomId = e.detail?.roomId || '';
-
-    handleAndroidDeepLink(
-      e.detail?.url ||
-      `#chat/${encodeURIComponent(roomId)}`
-    );
-  });
-
   [
     'yanta-calendar-updated',
     'yanta-vault-hydrated',
@@ -549,111 +546,6 @@ export function setupAndroidBridge() {
   });
 
   window.setTimeout(() => scheduleNativeSnapshotSync(1500), 1500);
-}
-
-/**
- * Chat media capability status from the native Android app.
- *
- * Contract (native side, later): getChatMediaStatus() returns JSON like
- * { micGranted: bool, filePickerSupported: bool, storageGranted: bool }.
- * Missing bridge method means the installed app version cannot handle
- * chat media yet — callers must show feedback instead of failing silently.
- */
-export function androidChatMediaStatus() {
-  if (!isAndroidApp()) {
-    return { isAndroidApp: false, supported: true };
-  }
-  if (typeof window.YantaAndroid?.getChatMediaStatus !== 'function') {
-    return { isAndroidApp: true, supported: false, reason: 'bridge-missing' };
-  }
-  const raw = callAndroid('getChatMediaStatus');
-  try {
-    return { isAndroidApp: true, supported: true, ...JSON.parse(raw || '{}') };
-  } catch (err) {
-    console.warn('[YANTA Android Bridge] getChatMediaStatus parse failed', err);
-    return { isAndroidApp: true, supported: false, reason: 'bridge-error' };
-  }
-}
-
-/**
- * Shows a native chat notification.
- *
- * Payload:
- * { roomId, eventId, title, body, roomName, sender, url, ts }
- */
-export function androidShowChatNotification(notification) {
-  if (!isAndroidApp()) return false;
-
-  if (typeof window.YantaAndroid?.showChatNotification !== 'function') {
-    return false;
-  }
-
-  callAndroid('showChatNotification', safeJson({
-    ...notification,
-    url:
-      notification?.url ||
-      `${location.origin}${location.pathname}${location.search}#chat/${encodeURIComponent(notification?.roomId || '')}`,
-  }));
-
-  return true;
-}
-
-/**
- * Clears native chat notifications. Pass roomId to clear one room.
- */
-export function androidClearChatNotifications(roomId = '') {
-  callAndroid('clearChatNotifications', String(roomId || ''));
-}
-
-/**
- * Updates native app badge / launcher unread count if supported.
- */
-export function androidSetChatUnreadCount(count = 0) {
-  if (!isAndroidApp()) return false;
-
-  const n = Math.max(0, Number(count || 0));
-
-  if (typeof window.YantaAndroid?.setChatUnreadCount !== 'function') {
-    return false;
-  }
-
-  callAndroid('setChatUnreadCount', String(n));
-
-  return true;
-}
-
-/**
- * Native push configuration for Matrix HTTP pushers.
- *
- * Native contract:
- * getChatPushConfig() returns JSON:
- * {
- *   pushkey: '<fcm-token>',
- *   gatewayUrl: 'https://push.yanta.page/_matrix/push/v1/notify',
- *   appId: 'page.yanta.android',
- *   deviceName: 'Pixel 8'
- * }
- */
-export function androidChatPushConfig() {
-  if (!isAndroidApp()) return null;
-
-  if (typeof window.YantaAndroid?.getChatPushConfig !== 'function') {
-    return null;
-  }
-
-  const raw = callAndroid('getChatPushConfig');
-
-  try {
-    const config = JSON.parse(raw || 'null');
-
-    return config?.pushkey && config?.gatewayUrl
-      ? config
-      : null;
-  } catch (err) {
-    console.warn('[YANTA Android Bridge] getChatPushConfig parse failed', err);
-    toast(t('native.chatPushConfigFailed'), 'error');
-    return null;
-  }
 }
 
 /**
@@ -691,40 +583,6 @@ export function handleAndroidDeepLink(urlOrHash = '') {
     const url = raw.startsWith('#')
       ? new URL(location.href.split('#')[0] + raw)
       : new URL(raw, location.href);
-
-    if (url.hash.startsWith('#chat-dm/')) {
-      const handle = decodeURIComponent(url.hash.replace(/^#chat-dm\//, ''));
-
-      import('../chat/chat-ui.js')
-        .then(({ startDmFromDeepLink }) => startDmFromDeepLink(handle))
-        .catch((err) => {
-          console.warn('[YANTA Android Bridge] Could not start chat from deep link', err);
-          toast(t('native.chatFromLinkFailed'), 'error');
-        });
-
-      return true;
-    }
-
-    if (url.hash.startsWith('#chat/')) {
-      const roomId = decodeURIComponent(url.hash.replace(/^#chat\//, ''));
-
-      /*
-        Kein manuelles location.hash-Setzen:
-        openChat({ push: true }) schreibt URL und History-State selbst. Ein
-        zusätzlicher Hash-Eintrag ohne State erzeugt doppelte Back-Schritte.
-      */
-      import('../chat/chat-ui.js')
-        .then(({ openChat }) => openChat({
-          roomId,
-          push: true,
-        }))
-        .catch((err) => {
-          console.warn('[YANTA Android Bridge] Could not open chat deep link', err);
-          toast(t('native.openChatFailed'), 'error');
-        });
-
-      return true;
-    }
 
     location.href = url.href;
     return true;

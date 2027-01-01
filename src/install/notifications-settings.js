@@ -2,8 +2,8 @@
 // YANTA — Notifications settings section
 //
 // One clear place to answer "what notifies me, and where?":
-//   1. This device — permission + a test, plus per-category switches
-//      (chat, calendar) that decide what THIS device shows.
+//   1. This device — permission + a test, plus the switch
+//      that decides whether THIS device shows calendar reminders.
 //   2. Your devices — a read-only overview of every connected device and
 //      what it delivers (this browser/PWA + synced Android phones).
 //
@@ -37,9 +37,7 @@ import {
 } from '../notification-sync-status.js';
 
 import {
-  chatNotificationsEnabled,
   calendarNotificationsEnabled,
-  setChatNotificationsEnabled,
   setCalendarNotificationsEnabled,
   onNotificationPrefsChange,
 } from '../notification-preferences.js';
@@ -180,7 +178,6 @@ function currentDeviceRow(env, notifications) {
   if (!env.androidApp && isPushActive()) head.append(badge(t('install.notifications.badge.background')));
 
   const chips = el('div', { class: 'yanta-notif-device-chips' });
-  chips.append(chip('message-circle', t('install.notifications.chip.chat'), granted && chatNotificationsEnabled()));
   if (env.androidApp) {
     chips.append(chip('calendar-clock', t('install.notifications.chip.reminders'), true));
   } else {
@@ -206,7 +203,6 @@ function androidDeviceRow(device) {
   head.append(canNotify ? badge(t('install.notifications.badge.on')) : badge(t('install.notifications.badge.needsPermission'), 'warn'));
 
   const chips = el('div', { class: 'yanta-notif-device-chips' });
-  chips.append(chip('message-circle', t('install.notifications.chip.chat'), canNotify));
   chips.append(chip('calendar-clock', t('install.notifications.chip.reminders'), canNotify));
 
   body.append(head, chips);
@@ -307,13 +303,6 @@ export function notificationsSettingsElement() {
       // ---- What this device shows ----
       const disabled = !granted;
       const toggles = el('div', { class: 'yanta-notif-toggles' });
-      toggles.append(toggleRow({
-        checked: chatNotificationsEnabled(),
-        disabled,
-        label: t('install.notifications.toggle.chat'),
-        hint: t('install.notifications.toggle.chatHint'),
-        onChange: (v) => setChatNotificationsEnabled(v),
-      }));
       toggles.append(toggleRow({
         checked: calendarNotificationsEnabled(),
         disabled: disabled || env.androidApp,

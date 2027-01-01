@@ -204,7 +204,7 @@ export function setupEmptyDraftNoteCleanup() {
   });
 
   /*
-    Surface-Wechsel (Dashboard, Kalender, Chat, Deep Links, Geräte-Back) kommen
+    Surface-Wechsel (Dashboard, Kalender, Deep Links, Geräte-Back) kommen
     aus vielen Modulen, setzen aber alle #app[data-surface]. Ein Observer darauf
     ist der eine Punkt, an dem "Note verlassen" zuverlässig sichtbar wird.
   */

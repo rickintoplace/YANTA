@@ -2,11 +2,11 @@
 // YANTA — Shared text-search primitives.
 //
 // One scoring vocabulary for every "type it and find it" surface
-// (command palette, chat search). Two scorers, deliberately kept apart:
+// (command palette). Two scorers, deliberately kept apart:
 //
 //   scoreFuzzy  short labels — titles, commands, folder names.
 //               Subsequence matching, so "opdash" finds "Open dashboard".
-//   scoreText   long bodies — note markdown, chat messages.
+//   scoreText   long bodies — note markdown.
 //               Token matching, because a subsequence match against 10 KB
 //               of prose matches everything and therefore means nothing.
 //

@@ -74,9 +74,6 @@ export default {
     manageRss: 'Assistent darf Quellen aktualisieren/verwalten',
     addRssSources: 'Assistent darf RSS-Feeds und YouTube-Kanäle zu Quellen hinzufügen',
     saveRssToNotes: 'Assistent darf Einträge aus Quellen als Notizen speichern',
-    readChat: 'Assistent darf Chat-Nachrichten lesen',
-    sendChat: 'Assistent darf Chat-Nachrichten nach Bestätigung senden',
-    sendChatAutonomous: 'Assistent darf Chat-Nachrichten ohne Prüfung senden',
   },
 
   location: {

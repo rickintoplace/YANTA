@@ -37,8 +37,8 @@ export function getAppContent() {
   const onPhone = env.mobile;
 
   const heroLead = onPhone
-    ? 'Install the YANTA app for reliable, exactly-timed reminders and instant chat notifications.'
-    : 'YANTA’s mobile app delivers your reminders and chat messages as reliable system notifications. Scan the code to install it on your phone.';
+    ? 'Install the YANTA app for reliable, exactly-timed reminders.'
+    : 'YANTA’s mobile app delivers your reminders as reliable system notifications. Scan the code to install it on your phone.';
 
   const storeButtons = `
     <div class="yanta-getapp-stores">
@@ -99,7 +99,6 @@ export function getAppContent() {
 
       <ul class="yanta-getapp-benefits">
         <li>${checkIcon()} Event reminders fire on time, even offline</li>
-        <li>${checkIcon()} Chat messages arrive as system notifications</li>
         <li>${checkIcon()} Home-screen widgets and quick capture</li>
         <li>${checkIcon()} Same encrypted, local-first vault as the web app</li>
       </ul>

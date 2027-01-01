@@ -30,6 +30,7 @@ const VAULT_MAP_NAMES = [
   'rssFeeds',
   'spaces',
   'eventGroups',
+  'invites',
   'settings',
   'devices',
   'tombstones',
@@ -323,6 +324,16 @@ export function vaultEventGroupsMap() {
   return vaultMap('eventGroups');
 }
 
+/*
+  What this account knows about its invitations beyond the events:
+  `link:<id>` is an event link for a guest with its key (lost with the
+  device before, and replies reached only the device that made the link),
+  `mail:<channel>` the calendar an accepted invitation was filed in.
+*/
+export function vaultInvitesMap() {
+  return vaultMap('invites');
+}
+
 export function vaultSettingsMap() {
   return vaultMap('settings');
 }
@@ -425,6 +436,7 @@ export function vaultJsonSnapshot() {
   const calendarCategories = Object.fromEntries(vaultCalendarCategoriesMap());
   const rssFeeds = Object.fromEntries(vaultRssFeedsMap());
   const eventGroups = Object.fromEntries(vaultEventGroupsMap());
+  const invites = Object.fromEntries(vaultInvitesMap());
   const settings = Object.fromEntries(vaultSettingsMap());
   const devices = Object.fromEntries(vaultDevicesMap());
   const tombstones = Object.fromEntries(vaultTombstonesMap());
@@ -454,6 +466,7 @@ export function vaultJsonSnapshot() {
     rssFeeds,
     spaces,
     eventGroups,
+    invites,
     settings,
     devices,
     tombstones,
@@ -496,6 +509,7 @@ export function encodeCompactVaultState({
   copyVaultMapToCompactDoc(compact, 'rssFeeds', vaultRssFeedsMap);
   copyVaultMapToCompactDoc(compact, 'spaces', vaultSpacesMap);
   copyVaultMapToCompactDoc(compact, 'eventGroups', vaultEventGroupsMap);
+  copyVaultMapToCompactDoc(compact, 'invites', vaultInvitesMap);
   copyVaultMapToCompactDoc(compact, 'tombstones', vaultTombstonesMap);
 
   if (includeDevices) {
@@ -532,7 +546,10 @@ export const VAULT_SYNCED_SETTING_KEYS = new Set([
     Why:
     store.settings may contain browser/native handles or local-only state.
     VaultDoc.settings is reserved for intentionally synced encrypted app
-    secrets/config. Chat uses encrypted values only.
+    secrets/config.
+
+    The chat ones are leftovers of the retired chat. They stay listed so
+    compaction does not silently delete them from existing vaults.
   */
   'chatAccount',
   'chatRecovery',

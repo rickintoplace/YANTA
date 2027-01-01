@@ -7,11 +7,7 @@ import {
   normalizeIncludedAiModel,
 } from './ai-models.js';
 
-import {
-  toast,
-} from '../core.js';
 import { getSealedItem, removeSealedItem, setSealedItem } from '../lock/sealed-local.js';
-import { t } from '../i18n/index.js';
 
 const AI_SETTINGS_KEY = 'yanta.ai.settings.v2';
 const AI_KEY_SESSION_KEY = 'yanta.ai.openrouter.key.session';
@@ -19,7 +15,7 @@ const AI_KEY_LOCAL_KEY = 'yanta.ai.openrouter.key.local';
 
 export const DEFAULT_ASSISTANT_PROMPT = [
   'You are the YANTA AI assistant.',
-  'You help the user work with notes, drawings, tasks, citations, calendar events, sources and encrypted chat messages.',
+  'You help the user work with notes, drawings, tasks, citations, calendar events and sources.',
   '',
   'Core behavior:',
   '- Be concise, practical and careful.',
@@ -50,10 +46,6 @@ export const DEFAULT_ASSISTANT_PROMPT = [
   '- Use create_drawing_note with svg only for freeform illustrations or icons that Mermaid cannot express. SVG becomes a single non-editable image.',
   '- To edit an existing (non-slideshow) drawing, use update_drawing: pass mermaid or svg to add content, or read_excalidraw_drawing_json first and send back edited excalidrawJson with mode=replace for structural changes.',
   '- Skills are on-demand procedural documents. Use skills_list and skill_view when a relevant skill may exist.',
-  '- For Chat/Matrix questions, use chat_list_rooms, chat_read_recent_messages or chat_search_messages instead of guessing.',
-  '- Before sending a Chat message, use chat_send_message. The user will review and confirm the exact message.',
-  '- Never claim that a Chat message was sent unless chat_send_message returns ok=true.',
-  '- AI-sent Chat messages are transparently marked as sent by YANTA AI.',
   '',
   'Safety:',
   '- Only use tools exposed to you.',
@@ -73,7 +65,7 @@ export const DEFAULT_ASSISTANT_PROMPT = [
   that is exactly an earlier default (by hash) is read as the current one;
   a prompt the user edited stays theirs.
 */
-const FORMER_DEFAULT_PROMPTS = new Set(['qe9iau']);
+const FORMER_DEFAULT_PROMPTS = new Set(['qe9iau', 'pg545m']);
 
 function promptHash(text) {
   let hash = 0x811c9dc5;
@@ -139,10 +131,6 @@ export const DEFAULT_AI_SETTINGS = {
     allowManageRss: true,
     allowAddRssSources: true,
     allowSaveRssToNotes: true,
-
-    allowReadChatMessages: false,
-    allowSendChatMessages: true,
-    allowAutonomousChatMessages: false,
     },
 };
 
@@ -208,70 +196,6 @@ export function saveAiSettings(patch = {}) {
   }));
 
   return next;
-}
-
-/**
- * Reads whether AI may send Chat messages after user confirmation.
- *
- * Stored in:
- * yanta.ai.settings.v2 -> permissions.allowSendChatMessages
- */
-export async function getAllowSendChatMessages() {
-  try {
-    const settings = getAiSettings();
-    return settings.permissions?.allowSendChatMessages === true;
-  } catch (err) {
-    console.warn('[YANTA AI Settings] Could not read chat send permission', err);
-    toast(t('ai.more.chatPermissionReadFailed'), 'error');
-    return false;
-  }
-}
-
-/**
- * Stores whether AI may send Chat messages after user confirmation.
- *
- * Stored in:
- * yanta.ai.settings.v2 -> permissions.allowSendChatMessages
- */
-export async function setAllowSendChatMessages(value) {
-  try {
-    const allowed = value === true;
-
-    const next = saveAiSettings({
-      permissions: {
-        allowSendChatMessages: allowed,
-      },
-    });
-
-    return next.permissions.allowSendChatMessages === true;
-  } catch (err) {
-    console.warn('[YANTA AI Settings] Could not save chat send permission', err);
-    toast(t('ai.more.chatPermissionSaveFailed'), 'error');
-    throw err;
-  }
-}
-
-/**
- * Returns AI permission snapshot.
- */
-export async function aiPermissionSnapshot() {
-  try {
-    const settings = getAiSettings();
-
-    return {
-      ...DEFAULT_AI_SETTINGS.permissions,
-      ...(settings.permissions || {}),
-      allowSendChatMessages: await getAllowSendChatMessages(),
-    };
-  } catch (err) {
-    console.warn('[YANTA AI Settings] Could not create permission snapshot', err);
-    toast(t('ai.more.permissionsReadFailed'), 'error');
-
-    return {
-      ...DEFAULT_AI_SETTINGS.permissions,
-      allowSendChatMessages: false,
-    };
-  }
 }
 
 export function resetAssistantPrompt() {

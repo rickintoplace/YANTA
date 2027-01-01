@@ -201,6 +201,10 @@ function registerDialogOverlayRoute() {
     color: var(--text);
   }
   
+  .yanta-dialog-message + .yanta-dialog-form {
+    margin-top: 12px;
+  }
+
   .yanta-dialog-form {
     display: flex;
     flex-direction: column;
@@ -898,7 +902,8 @@ function makeModal({
         closeOnBackdrop: false,
       });
   
-      dlg.body.innerHTML = `
+      // Below the message, which makeModal() already put there.
+      dlg.body.insertAdjacentHTML('beforeend', `
         <form class="yanta-dialog-form" data-prompt-form>
           ${
             label
@@ -917,7 +922,7 @@ function makeModal({
   
           <div class="yanta-dialog-error" data-prompt-error hidden></div>
         </form>
-      `;
+      `);
   
       const form = dlg.body.querySelector('[data-prompt-form]');
       const input = dlg.body.querySelector('[data-prompt-input]');

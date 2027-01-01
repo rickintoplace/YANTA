@@ -17,14 +17,15 @@
 
 import { state, store, toast } from '../core.js';
 import { t } from '../i18n/index.js';
+import { yantaConfirm } from '../dialogs.js';
 import { createWebRTCProvider } from '../providers.js';
-import { YANTA_CLOUD_BASE_URL } from '../cloud/cloud-api.js';
 import { fetchWithRetry, errorFromResponse } from '../cloud/cloud-fetch.js';
 import { removeLocalSpaceRecordOnly } from '../sync2/store-bridge.js';
 
 import { SpaceObjectStore } from './space-object-store.js';
 import { SpaceEngine } from './space-engine.js';
 import { buildSpaceLink, parseSpaceFragment } from './space-link.js';
+import { ownLinkServer, relayOf, serverBase, serverCredentials, serverName, serverOfLink } from './space-server.js';
 import {
   generateSpaceSecret,
   generateSpaceToken,
@@ -58,7 +59,7 @@ import {
   destroySpacePeopleDoc,
   recordSpaceActivity,
 } from './space-people.js';
-import { peekOwnIdentity } from './space-identity.js';
+import { ANONYMOUS_IDENTITY_LABEL, peekOwnIdentity, resolveOwnIdentity } from './space-identity.js';
 
 const POLL_INTERVAL_MS = 60_000;
 // While the poke channel is up, every remote change announces itself; the
@@ -78,9 +79,9 @@ function emitSpaceChanged(spaceId) {
 
 // ---------------- worker API ------------------------------------
 
-function apiUrl(path) {
-  return `${String(YANTA_CLOUD_BASE_URL || '/cloud-api').replace(/\/+$/, '')}${path}`;
-}
+// Only apiGetSpace() and the object store ever talk to another server; all
+// the rest is for owners and members, who are on ours.
+const apiUrl = (path, record = null) => serverBase(record) + path;
 
 function tokenHeaders(record, extra = {}) {
   const h = { ...extra };
@@ -106,13 +107,27 @@ async function apiCreateSpace(body) {
 }
 
 export async function apiGetSpace(spaceId, record = null) {
-  const res = await fetchWithRetry(apiUrl(`/api/spaces/${encodeURIComponent(spaceId)}`), {
+  const res = await fetchWithRetry(apiUrl(`/api/spaces/${encodeURIComponent(spaceId)}`, record), {
     method: 'GET',
-    credentials: 'include',
+    credentials: serverCredentials(record),
     headers: tokenHeaders(record),
   }, { label: 'Get space' });
 
-  return (await apiJson(res, 'Could not load shared space')).space;
+  const { space } = await apiJson(res, 'Could not load shared space');
+  if (!record?.server) return space;
+
+  /*
+    Another server says what it likes. It can never make me the owner of
+    something — that would open one of my own calendars or notes to it —
+    nor have entries moved from one share into another.
+  */
+  return {
+    role: space.role === 'write' ? 'write' : 'read',
+    sourceType: space.sourceType,
+    webrtcEpoch: Number(space.webrtcEpoch) || 1,
+    signalingTopic: String(space.signalingTopic || ''),
+    relay: relayOf(space.relay),
+  };
 }
 
 export async function apiPatchSpace(spaceId, body) {
@@ -178,6 +193,7 @@ export function spaceLinksFor(session) {
     readToken: session.record.readToken,
     title: session.record.title || '',
     sourceType: session.record.sourceType || 'note',
+    server: session.record.server || ownLinkServer(),
   };
 
   const links = {
@@ -198,6 +214,15 @@ export function spaceLinksFor(session) {
   return links;
 }
 
+/**
+ * The link to open somebody else's share in one's own YANTA at `app`.
+ * '' when the access belongs to an account here instead of a link.
+ */
+export function linkForOwnApp({ record, role }, app) {
+  if (!record.readToken && !record.writeToken) return '';
+  return buildSpaceLink({ ...record, app, server: serverBase(record), includeWrite: role === 'write' });
+}
+
 async function randomColor() {
   const palette = ['#6ea8fe', '#8ab4f8', '#f78b6e', '#aed581', '#ffcc80', '#ce93d8', '#80deea'];
   return palette[Math.floor(Math.random() * palette.length)];
@@ -214,7 +239,10 @@ async function mountSpace(record) {
     spaceId: record.spaceId,
     readToken: record.readToken,
     writeToken: record.writeToken,
+    baseUrl: serverBase(record),
+    credentials: serverCredentials(record),
   });
+  const relay = record.server ? record.relay || '' : undefined;
 
   const isFolder = record.sourceType === 'folder';
   const isCalendar = record.sourceType === 'calendar';
@@ -246,7 +274,7 @@ async function mountSpace(record) {
         s: record.spaceId,
         p: engine.state?.participantId || '',
         ts: Date.now(),
-      });
+      }, relay);
 
       // Attribution follows the upload: whatever this participant just
       // pushed is what this participant edited.
@@ -340,7 +368,7 @@ async function mountSpace(record) {
     pokeTimer = setTimeout(() => {
       engine.pull().catch(() => {});
     }, POKE_PULL_DEBOUNCE_MS);
-  });
+  }, relay);
 
   /*
     Safety-net polling: never while the tab is hidden (a pull runs when
@@ -352,7 +380,7 @@ async function mountSpace(record) {
   const poll = (force = false) => {
     if (document.hidden) return;
 
-    const every = spacePokeConnected() ? POLL_INTERVAL_POKED_MS : POLL_INTERVAL_MS;
+    const every = spacePokeConnected(relay) ? POLL_INTERVAL_POKED_MS : POLL_INTERVAL_MS;
     if (!force && Date.now() - lastPollAt < every - 1_000) return;
 
     lastPollAt = Date.now();
@@ -378,7 +406,7 @@ async function mountSpace(record) {
   // Note spaces only: a folder space has many docs, and one WebRTC room
   // per note would be costly. Its writers converge over the poke channel
   // instead (a couple of seconds rather than sub-second).
-  if (!isFolder && !isCalendar && engine.canWrite && record.writerSecret) {
+  if (!isFolder && !isCalendar && engine.canWrite && record.writerSecret && relay !== '') {
     try {
       const creds = await deriveWriterRoomCredentials(record.writerSecret, record.epoch || 1);
 
@@ -386,6 +414,7 @@ async function mountSpace(record) {
         noteId: record.noteId,
         room: creds.room,
         password: creds.password,
+        signaling: relay && [relay],
       });
 
       await provider.connect();
@@ -878,21 +907,39 @@ export async function handleSpaceUrl({ onProgress, url = '' } = {}) {
   const parsed = parseSpaceFragment(hash);
   if (!parsed) return null;
 
+  const server = serverOfLink(url || location.href, parsed);
+  if (server === null) {
+    toast(t('invite.server.insecure'), 'error');
+    return null;
+  }
+
+  const existing = await store.spaces.get(parsed.spaceId);
+
+  /*
+    My own share, or one I have from elsewhere: open it as it is. The keys
+    or the server of a link must never replace those.
+  */
+  if (existing && (existing.role === 'owner' || (existing.server || '') !== server)) {
+    await mountSpace(existing);
+    return openedSpace(existing);
+  }
+
+  if (server && !existing && !await joinable(server, parsed)) return null;
+
   // Ask the server for live metadata (signaling topic, epoch, and the
   // role the current session actually has — an owner opening their own
   // link on a second device gets 'owner' back).
   let meta = null;
 
   try {
-    meta = await apiGetSpace(parsed.spaceId, parsed);
+    meta = await apiGetSpace(parsed.spaceId, { ...parsed, server });
   } catch (err) {
     console.error('[YANTA Spaces] space link unavailable', err);
-    toast(t('spaces.link.invalid'), 'error');
+    toast(server && !err?.status ? t('invite.server.unreachable', { host: serverName(server) }) : t('spaces.link.invalid'), 'error');
     return null;
   }
 
-  const existing = await store.spaces.get(parsed.spaceId);
-  const role = meta.role === 'owner' ? 'owner' : parsed.role;
+  const role = meta.role === 'owner' ? 'owner' : server ? meta.role : parsed.role;
   const sourceType = ['folder', 'calendar'].includes(meta.sourceType)
     ? meta.sourceType
     : parsed.sourceType;
@@ -915,6 +962,7 @@ export async function handleSpaceUrl({ onProgress, url = '' } = {}) {
     writerSecret: parsed.writerSecret,
     epoch: meta.webrtcEpoch || parsed.epoch || 1,
     signalingTopic: meta.signalingTopic,
+    ...(server && { server, relay: meta.relay }),
   };
 
   if (sourceType === 'note') {
@@ -943,9 +991,31 @@ export async function handleSpaceUrl({ onProgress, url = '' } = {}) {
     record.rootFolderId = await whenWorkspaceReady(parsed.spaceId);
   }
 
+  return openedSpace(record);
+}
+
+/** Another server is asked first; the link alone must not connect to it. */
+async function joinable(server, { spaceId, role }) {
+  // The id becomes part of local ids.
+  if (!/^space_[\w-]{8,80}$/.test(spaceId)) {
+    toast(t('spaces.link.invalid'), 'error');
+    return false;
+  }
+  // Whoever may write signs in with their address (publishOwnProfile).
+  const named = role === 'write' && await resolveOwnIdentity() !== ANONYMOUS_IDENTITY_LABEL;
+  return yantaConfirm({
+    title: t('invite.server.title', { host: serverName(server) }),
+    message: t('invite.server.message') + (named ? ' ' + t('invite.server.people') : ''),
+    confirmLabel: t('invite.server.connect'),
+    cancelLabel: t('common.cancel'),
+    icon: 'globe',
+  });
+}
+
+function openedSpace({ spaceId, sourceType, role, noteId, rootFolderId, categoryId }) {
   // A folder workspace opens on its root folder, a shared calendar on
   // the calendar surface — only note spaces open a single note.
-  const openNoteId = sourceType === 'note' ? record.noteId : '';
+  const openNoteId = sourceType === 'note' ? noteId : '';
 
   history.replaceState(
     { noteId: openNoteId },
@@ -955,11 +1025,11 @@ export async function handleSpaceUrl({ onProgress, url = '' } = {}) {
 
   return {
     noteId: openNoteId,
-    folderId: record.rootFolderId || '',
-    categoryId: record.categoryId || '',
+    folderId: rootFolderId || '',
+    categoryId: categoryId || '',
     sourceType,
     role,
-    spaceId: parsed.spaceId,
+    spaceId,
   };
 }
 
@@ -999,7 +1069,7 @@ export async function mountSpaceFromInvite({
 
   const existing = await store.spaces.get(spaceId);
 
-  if (existing?.role === 'owner') return null;
+  if (existing?.role === 'owner' || existing?.server) return null;
 
   let meta = null;
 

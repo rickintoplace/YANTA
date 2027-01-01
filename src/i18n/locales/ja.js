@@ -246,7 +246,7 @@ export default {
     added: '追加しました：{names}',
     linkTitle: 'リンクで購読',
     linkLabel: 'カレンダーのリンク',
-    linkHint: '.ics または webcal のリンクならどれでも：試合日程、ごみ収集、公開Googleカレンダーなど。各デバイスがYANTA経由で取得し、最新に保ちます。',
+    linkHint: '.ics または webcal のリンクならどれでも：試合日程、ごみ収集、公開Googleカレンダーなど。各デバイスがYANTA経由で取得し、最新に保ちます。YANTAの共有リンクも、別のYANTAサーバーのものを含めて使えます。',
     linkInvalid: 'リンクではないようです。',
     linkAlready: '「{name}」として購読済みです。',
     linkChecking: 'リンクを確認しています…',

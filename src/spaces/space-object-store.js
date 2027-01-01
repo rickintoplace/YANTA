@@ -28,6 +28,7 @@ export class SpaceObjectStore extends RemoteObjectStore {
     readToken = '',
     writeToken = '',
     baseUrl = YANTA_CLOUD_BASE_URL,
+    credentials = 'include',
   } = {}) {
     super();
 
@@ -38,6 +39,7 @@ export class SpaceObjectStore extends RemoteObjectStore {
     this.spaceId = String(spaceId);
     this.readToken = String(readToken || '');
     this.writeToken = String(writeToken || '');
+    this.credentials = credentials;
     this.baseUrl = String(baseUrl || '/cloud-api').replace(/\/+$/, '');
   }
 
@@ -70,7 +72,7 @@ export class SpaceObjectStore extends RemoteObjectStore {
       this.url('index', cached ? { rev: cached.rev } : {}),
       {
         method: 'GET',
-        credentials: 'include',
+        credentials: this.credentials,
         headers: this.headers(),
       },
       { label: 'Space index' }
@@ -100,7 +102,7 @@ export class SpaceObjectStore extends RemoteObjectStore {
       this.url('list', { prefix: normalizeRemotePath(prefix) }),
       {
         method: 'GET',
-        credentials: 'include',
+        credentials: this.credentials,
         headers: this.headers(),
       },
       { label: 'Space list' }
@@ -121,7 +123,7 @@ export class SpaceObjectStore extends RemoteObjectStore {
       this.url('object', { path: p }),
       {
         method: 'GET',
-        credentials: 'include',
+        credentials: this.credentials,
         headers: this.headers(),
       },
       { label: 'Space get' }
@@ -151,7 +153,7 @@ export class SpaceObjectStore extends RemoteObjectStore {
       }),
       {
         method: 'PUT',
-        credentials: 'include',
+        credentials: this.credentials,
         headers: this.headers({ 'content-type': 'application/octet-stream' }),
         body: bytes,
       },
@@ -189,7 +191,7 @@ export class SpaceObjectStore extends RemoteObjectStore {
       this.url('object', { path: p }),
       {
         method: 'DELETE',
-        credentials: 'include',
+        credentials: this.credentials,
         headers: this.headers(),
       },
       { label: 'Space delete' }
@@ -207,7 +209,7 @@ export class SpaceObjectStore extends RemoteObjectStore {
       this.url('stat', { path: p }),
       {
         method: 'GET',
-        credentials: 'include',
+        credentials: this.credentials,
         headers: this.headers(),
       },
       { label: 'Space stat' }

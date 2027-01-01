@@ -112,7 +112,7 @@ export class CalendarBridge {
 
   /** Category ids: the owner's in the shared doc, a local one here. */
   localId(id) {
-    return this.isOwner ? id || '' : mountedCategoryId(id, this.spaceId);
+    return this.isOwner ? id || '' : mountedCategoryId(id, this.spaceId, !!this.session.record.server);
   }
 
   sharedId() {

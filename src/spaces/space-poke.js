@@ -7,8 +7,9 @@
 // then pull from the worker. Pokes carry no secrets — only "this
 // space changed" — so a public relay is fine.
 //
-// One shared WebSocket serves all mounted spaces. Delivery is
-// best-effort: engines keep a slow polling fallback regardless.
+// One shared WebSocket per relay serves all spaces there: ours, and that
+// of every other server somebody's share lives on. Delivery is best-effort:
+// engines keep a slow polling fallback regardless.
 // ============================================================
 
 import { DEFAULT_SIGNALING } from '../signaling.js';
@@ -17,164 +18,167 @@ const RECONNECT_MIN_MS = 1_000;
 const RECONNECT_MAX_MS = 60_000;
 const PING_INTERVAL_MS = 25_000;
 
-let socket = null;
-let reconnectDelay = RECONNECT_MIN_MS;
-let reconnectTimer = null;
-let pingTimer = null;
+const channels = new Map(); // relay url -> RelayChannel
 
-// topic -> Set<handler(data)>
-const handlersByTopic = new Map();
-
-function signalingUrl() {
-  return DEFAULT_SIGNALING[0];
-}
-
-function socketOpen() {
-  return socket && socket.readyState === WebSocket.OPEN;
-}
-
-function send(msg) {
-  if (!socketOpen()) return false;
-  try {
-    socket.send(JSON.stringify(msg));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function ensureSocket() {
-  if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
-    return;
+class RelayChannel {
+  constructor(url) {
+    this.url = url;
+    this.socket = null;
+    this.reconnectDelay = RECONNECT_MIN_MS;
+    this.reconnectTimer = null;
+    this.pingTimer = null;
+    this.handlersByTopic = new Map(); // topic -> Set<handler(data)>
   }
 
-  if (!handlersByTopic.size) return;
-
-  try {
-    socket = new WebSocket(signalingUrl());
-  } catch {
-    scheduleReconnect();
-    return;
+  isOpen() {
+    return this.socket?.readyState === WebSocket.OPEN;
   }
 
-  socket.onopen = () => {
-    reconnectDelay = RECONNECT_MIN_MS;
-
-    const topics = [...handlersByTopic.keys()];
-    if (topics.length) {
-      send({ type: 'subscribe', topics });
-    }
-
-    clearInterval(pingTimer);
-    pingTimer = setInterval(() => send({ type: 'ping' }), PING_INTERVAL_MS);
-  };
-
-  socket.onmessage = (event) => {
-    let msg = null;
-
+  send(msg) {
+    if (!this.isOpen()) return;
     try {
-      msg = JSON.parse(event.data);
+      this.socket.send(JSON.stringify(msg));
+    } catch {}
+  }
+
+  ensureSocket() {
+    if (this.isOpen() || this.socket?.readyState === WebSocket.CONNECTING) return;
+    if (!this.handlersByTopic.size) return;
+
+    let socket;
+    try {
+      socket = new WebSocket(this.url);
     } catch {
+      this.scheduleReconnect();
       return;
     }
+    this.socket = socket;
 
-    if (msg?.type !== 'publish' || !msg.topic) return;
+    socket.onopen = () => {
+      this.reconnectDelay = RECONNECT_MIN_MS;
 
-    const handlers = handlersByTopic.get(msg.topic);
-    if (!handlers) return;
+      const topics = [...this.handlersByTopic.keys()];
+      if (topics.length) this.send({ type: 'subscribe', topics });
 
-    for (const handler of handlers) {
+      clearInterval(this.pingTimer);
+      this.pingTimer = setInterval(() => this.send({ type: 'ping' }), PING_INTERVAL_MS);
+    };
+
+    socket.onmessage = (event) => {
+      let msg = null;
+
       try {
-        handler(msg.data);
-      } catch (err) {
-        console.warn('[YANTA Spaces] poke handler failed', err);
+        msg = JSON.parse(event.data);
+      } catch {
+        return;
       }
+
+      if (msg?.type !== 'publish' || !msg.topic) return;
+
+      for (const handler of this.handlersByTopic.get(msg.topic) || []) {
+        try {
+          handler(msg.data);
+        } catch (err) {
+          console.warn('[YANTA Spaces] poke handler failed', err);
+        }
+      }
+    };
+
+    socket.onclose = () => {
+      // A socket that was let go must not take its successor down.
+      if (this.socket !== socket) return;
+      clearInterval(this.pingTimer);
+      this.pingTimer = null;
+      this.socket = null;
+      this.scheduleReconnect();
+    };
+
+    socket.onerror = () => {
+      try {
+        socket.close();
+      } catch {}
+    };
+  }
+
+  scheduleReconnect() {
+    if (this.reconnectTimer || !this.handlersByTopic.size) return;
+
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      this.ensureSocket();
+    }, this.reconnectDelay);
+
+    this.reconnectDelay = Math.min(this.reconnectDelay * 2, RECONNECT_MAX_MS);
+  }
+
+  subscribe(topic, handler) {
+    let handlers = this.handlersByTopic.get(topic);
+
+    if (!handlers) {
+      handlers = new Set();
+      this.handlersByTopic.set(topic, handlers);
+      this.send({ type: 'subscribe', topics: [topic] });
     }
-  };
 
-  socket.onclose = () => {
-    clearInterval(pingTimer);
-    pingTimer = null;
-    socket = null;
-    scheduleReconnect();
-  };
+    handlers.add(handler);
+    this.ensureSocket();
 
-  socket.onerror = () => {
+    return () => {
+      if (!handlers.delete(handler) || handlers.size) return;
+
+      this.handlersByTopic.delete(topic);
+      this.send({ type: 'unsubscribe', topics: [topic] });
+
+      if (!this.handlersByTopic.size) this.close();
+    };
+  }
+
+  close() {
+    const socket = this.socket;
+    this.socket = null;
+    clearInterval(this.pingTimer);
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+    channels.delete(this.url);
     try {
       socket?.close();
     } catch {}
-  };
-}
-
-function scheduleReconnect() {
-  if (reconnectTimer || !handlersByTopic.size) return;
-
-  reconnectTimer = setTimeout(() => {
-    reconnectTimer = null;
-    ensureSocket();
-  }, reconnectDelay);
-
-  reconnectDelay = Math.min(reconnectDelay * 2, RECONNECT_MAX_MS);
+  }
 }
 
 if (typeof window !== 'undefined') {
   window.addEventListener('online', () => {
-    reconnectDelay = RECONNECT_MIN_MS;
-    ensureSocket();
+    for (const channel of channels.values()) {
+      channel.reconnectDelay = RECONNECT_MIN_MS;
+      channel.ensureSocket();
+    }
   });
 }
+
+/*
+  `relay` is undefined for our own, and '' for a server that named none:
+  then there is nothing to listen to and polling has to do.
+*/
+const OWN_RELAY = DEFAULT_SIGNALING[0];
 
 /**
  * Subscribe to pokes for a topic. Returns an unsubscribe function.
  */
-export function subscribeSpacePoke(topic, handler) {
-  if (!topic || typeof handler !== 'function') return () => {};
+export function subscribeSpacePoke(topic, handler, relay = OWN_RELAY) {
+  if (!topic || !relay || typeof handler !== 'function') return () => {};
 
-  let handlers = handlersByTopic.get(topic);
-
-  if (!handlers) {
-    handlers = new Set();
-    handlersByTopic.set(topic, handlers);
-
-    if (socketOpen()) {
-      send({ type: 'subscribe', topics: [topic] });
-    }
-  }
-
-  handlers.add(handler);
-  ensureSocket();
-
-  return () => {
-    const set = handlersByTopic.get(topic);
-    if (!set) return;
-
-    set.delete(handler);
-
-    if (!set.size) {
-      handlersByTopic.delete(topic);
-
-      if (socketOpen()) {
-        send({ type: 'unsubscribe', topics: [topic] });
-      }
-
-      if (!handlersByTopic.size && socket) {
-        try {
-          socket.close();
-        } catch {}
-        socket = null;
-      }
-    }
-  };
+  if (!channels.has(relay)) channels.set(relay, new RelayChannel(relay));
+  return channels.get(relay).subscribe(topic, handler);
 }
 
 /**
  * Publish a poke (best-effort, silently dropped while offline).
  */
-export function publishSpacePoke(topic, data = {}) {
+export function publishSpacePoke(topic, data = {}, relay = OWN_RELAY) {
   if (!topic) return;
-  send({ type: 'publish', topic, data });
+  channels.get(relay)?.send({ type: 'publish', topic, data });
 }
 
-export function spacePokeConnected() {
-  return socketOpen();
+export function spacePokeConnected(relay = OWN_RELAY) {
+  return !!channels.get(relay)?.isOpen();
 }

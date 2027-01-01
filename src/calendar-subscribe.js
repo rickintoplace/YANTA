@@ -24,6 +24,7 @@ import {
   schoolHolidayCountries,
   schoolHolidayRegions,
 } from './calendar-feeds.js';
+import { openSpaceLink } from './spaces/space-server.js';
 import { parseCustomDatesJson, exampleCustomDatesJson } from './calendar-sources.js';
 
 const PALETTE = { holidays: '#e8590c', school: '#37b24d', ics: '#1098ad', custom: '#ae3ec9' };
@@ -271,6 +272,11 @@ export async function renderSubscribeDialog(modal, api) {
   $('[data-link-form]').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (linkBusy) return;
+    // Somebody's YANTA calendar: joined rather than subscribed to.
+    if (openSpaceLink(linkInput.value)) {
+      $('[data-cal-source-close]').click();
+      return;
+    }
     const url = normalizeFeedUrl(linkInput.value);
     if (!url) {
       status(linkStatus, 'bad', t('subscribe.linkInvalid'));

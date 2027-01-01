@@ -206,9 +206,9 @@ function writeProfile(doc, id, profile, { self = false } = {}) {
 }
 
 /**
- * Publish who this participant is: the address is also the name. Does nothing until the account is
- * known — `yanta-account-changed` retries it — and a read-only member
- * cannot write to the space at all.
+ * Publish who this participant is: the address is also the name. Does
+ * nothing until the account is known — `yanta-account-changed` retries it —
+ * and a read-only member cannot write to the space at all.
  */
 export function publishOwnProfile(spaceId) {
   const session = state.spaces.get(spaceId);
@@ -217,8 +217,9 @@ export function publishOwnProfile(spaceId) {
 
   if (!doc || !id || !canWrite(session)) return;
 
-  // The account id is what lets others invite me (src/inbox/inbox.js).
-  const mailId = accountId();
+  // The account id is what lets others invite me (src/inbox/inbox.js). It
+  // means nothing on another server.
+  const mailId = session.record.server ? '' : accountId();
   const profile = { name: id, ...(mailId && { mailId }) };
 
   doc.transact(() => {

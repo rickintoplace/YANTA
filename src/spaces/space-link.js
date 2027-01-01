@@ -11,6 +11,8 @@
 //   rt = read token          wt = write token (server write auth)
 //   ws = writer secret       ep = webrtc epoch
 //   t  = title hint          st = source type ('note' | 'folder' | 'calendar')
+//   s  = API of the server the share is on, when the site of the link
+//        does not already say it (space-server.js)
 // ============================================================
 
 const SOURCE_TYPES = new Set(['note', 'folder', 'calendar']);
@@ -41,6 +43,8 @@ export function buildSpaceLink({
   title = '',
   sourceType = 'note',
   includeWrite = false,
+  server = '',
+  app = location.origin + location.pathname,
 }) {
   const payload = {
     v: 1,
@@ -51,13 +55,15 @@ export function buildSpaceLink({
     st: sourceType,
   };
 
+  if (server) payload.s = server;
+
   if (includeWrite && writeToken && writerSecret) {
     payload.wt = writeToken;
     payload.ws = writerSecret;
     payload.ep = epoch;
   }
 
-  return location.origin + location.pathname + '#space=' + b64urlEncodeString(JSON.stringify(payload));
+  return app + '#space=' + b64urlEncodeString(JSON.stringify(payload));
 }
 
 export function parseSpaceFragment(hash) {
@@ -80,6 +86,7 @@ export function parseSpaceFragment(hash) {
       writerSecret: hasWrite ? String(obj.ws) : '',
       epoch: Number(obj.ep || 1),
       title: String(obj.t || ''),
+      server: String(obj.s || ''),
       sourceType: SOURCE_TYPES.has(obj.st) ? obj.st : 'note',
       role: hasWrite ? 'write' : 'read',
     };

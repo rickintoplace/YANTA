@@ -4185,8 +4185,8 @@
 /* The sharing panel (src/spaces/calendar-share-panel.js, on src/ui/surface.js). */
 .ycs-calendar { padding: 14px 0 18px; }
 .ycs-calendar + .ycs-calendar { border-top: 1px solid var(--border); }
-.ycs-calendar-head { display: flex; align-items: center; gap: 10px; }
-.ycs-calendar-head h3 { margin: 0; flex: 1; min-width: 0; font-size: 17px; font-weight: 650; letter-spacing: -0.015em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ycs-calendar-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+.ycs-calendar-head h3 { margin: 0; flex: 1 1 auto; min-width: 0; max-width: calc(100% - 20px); font-size: 17px; font-weight: 650; letter-spacing: -0.015em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ycs-dot { width: 10px; height: 10px; border-radius: 3px; flex: none; }
 .ycs-dot.is-broken { background: var(--red, #d64545); }
 .ycs-role { font-size: 12px; color: var(--text-dim); }

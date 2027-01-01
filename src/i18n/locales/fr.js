@@ -247,7 +247,7 @@ export default {
     added: 'Ajouté : {names}',
     linkTitle: 'Par lien',
     linkLabel: 'Lien du calendrier',
-    linkHint: 'N’importe quel lien .ics ou webcal : calendriers de matchs, collecte des déchets, un agenda Google public. Chaque appareil le récupère via YANTA et le tient à jour.',
+    linkHint: 'N’importe quel lien .ics ou webcal : calendriers de matchs, collecte des déchets, un agenda Google public. Chaque appareil le récupère via YANTA et le tient à jour. Les liens de partage YANTA fonctionnent aussi, même depuis d’autres serveurs YANTA.',
     linkInvalid: 'Cela ne ressemble pas à un lien.',
     linkAlready: 'Déjà abonné sous « {name} ».',
     linkChecking: 'Vérification du lien…',

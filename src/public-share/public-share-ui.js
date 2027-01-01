@@ -40,6 +40,8 @@ import { t } from '../i18n/index.js';
 
 import { mountSharePeople } from './share-people.js';
 import { calendarLabel } from '../calendar-mail.js';
+import { canOpenInOwnApp, openInOwnApp } from '../spaces/space-handoff.js';
+import { serverName } from '../spaces/space-server.js';
 
 import {
   createOrGetPublicShare,
@@ -1088,14 +1090,18 @@ async function renderLiveTab() {
         <div class="yanta-public-share-info">
           <strong>${escapeHtml(t('sharing.sharedWithYou'))}</strong><br>
           ${escapeHtml(roleLabel)} ${escapeHtml(t('publicShare.live.recipientSync'))}
+          ${session.record.server ? `<br>${lucide('globe', 14)} ${escapeHtml(t('invite.server.on', { host: serverName(session.record.server) }))}` : ''}
         </div>
 
         <div class="compress-actions">
+          ${canOpenInOwnApp(session) ? `<button class="btn" data-own-app>${lucide('external-link', 14)} ${escapeHtml(t('invite.server.own'))}</button>` : ''}
           <span class="grow"></span>
           <button class="btn danger" data-leave-space>${lucide('log-out', 14)} ${escapeHtml(t('publicShare.live.leave'))}</button>
         </div>
       </div>
     `;
+
+    body.querySelector('[data-own-app]')?.addEventListener('click', () => openInOwnApp(session));
 
     body.querySelector('[data-leave-space]')?.addEventListener('click', async () => {
       const ok = await yantaConfirm({
@@ -1173,6 +1179,7 @@ async function renderLiveTab() {
               <button class="btn primary yanta-copy-compact" data-copy-space type="button">${lucide('copy', 14)} ${escapeHtml(t('publicShare.live.copyLink'))}</button>
             </div>
             <div class="yanta-public-share-qr" data-space-qr></div>
+            <p class="ys-dim">${escapeHtml(t('invite.server.shareHint'))}</p>
           ` : `
             <p class="ys-dim">${escapeHtml(t('publicShare.live.byLinkHint'))}</p>
             <div class="yi-answers"><button type="button" class="btn" data-start-space-share>${escapeHtml(t('publicShare.live.createLink'))}</button></div>

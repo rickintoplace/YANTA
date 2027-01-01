@@ -19,6 +19,7 @@ import { calendarBridges } from './calendar-registry.js';
 import { calendarFeedFor, markCalendarFeedSeen, groupCalendarFeed, calendarChangeLine } from './calendar-feed.js';
 import { spaceParticipants } from './space-people.js';
 import { calendarLabel, ownCalendars } from '../calendar-mail.js';
+import { serverName } from './space-server.js';
 
 
 let panel = null;
@@ -78,12 +79,16 @@ function statusHtml(bridge, session, count) {
 async function sectionHtml(bridge) {
   const session = state.spaces.get(bridge.spaceId);
   const cat = state.calendarCategories.get(bridge.categoryId);
-  const name = (cat && calendarLabel(cat)) || session?.record?.title || t('calendarShare.untitled');
   const color = cat?.color || 'var(--accent)';
   const [people, feed] = await Promise.all([spaceParticipants(bridge.spaceId), calendarFeedFor(bridge.spaceId)]);
+  // Everybody's first calendar is "General": say whose it is.
+  const owner = cat?.name === 'General' && !bridge.isOwner && people.find((p) => p.role === 'owner')?.name;
+  const name = owner ? t('invite.share.calendarOf', { name: owner })
+    : (cat && calendarLabel(cat)) || session?.record?.title || t('calendarShare.untitled');
   const names = new Map(people.flatMap((p) => p.ids.map((id) => [id, p.name])));
   const count = bridge.events().length;
   const role = (r) => t(`calendarShare.role.${r}`);
+  const server = session?.record?.server;
 
   const peopleHtml = people.map((p) => `
     <li class="ycs-person">
@@ -116,7 +121,7 @@ async function sectionHtml(bridge) {
       <div class="ycs-calendar-head">
         <span class="ycs-dot" style="background:${escapeAttr(color)}" aria-hidden="true"></span>
         <h3>${escapeHtml(name)}</h3>
-        <span class="ycs-role">${escapeHtml(role(bridge.role))}</span>
+        <span class="ycs-role">${escapeHtml(role(bridge.role))}${server ? ` · ${escapeHtml(t('invite.server.on', { host: serverName(server) }))}` : ''}</span>
       </div>
       ${statusHtml(bridge, session, count)}
       <ul class="ycs-people" aria-label="${escapeAttr(t('calendarShare.people'))}">${peopleHtml}</ul>

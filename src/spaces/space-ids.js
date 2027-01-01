@@ -75,5 +75,12 @@ export async function spaceDocHeadsPrefix(nameKey, docId) {
  * the default calendar, which has the same id for every user. Mounted under
  * it, somebody's shared default calendar took the place of one's own, and
  * every private entry made from then on was written into the share.
+ *
+ * Another server (`foreign`) gets that treatment for every id: what it calls
+ * its calendar must not be able to take the place of one of mine.
  */
-export const mountedCategoryId = (id, spaceId) => id === 'cal_default' ? `cal_default_${spaceId}` : String(id || '');
+export const mountedCategoryId = (id, spaceId, foreign = false) => {
+  const own = String(id || '');
+  const apart = own === 'cal_default' || (foreign && own && !own.endsWith('_' + spaceId));
+  return apart ? `${own}_${spaceId}` : own;
+};

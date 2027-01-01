@@ -254,7 +254,7 @@ export default {
     added: 'Added: {names}',
     linkTitle: 'By link',
     linkLabel: 'Calendar link',
-    linkHint: 'Any .ics or webcal link: match schedules, waste collection, a public Google calendar. Each device fetches it through YANTA and keeps it up to date.',
+    linkHint: 'Any .ics or webcal link: match schedules, waste collection, a public Google calendar. Each device fetches it through YANTA and keeps it up to date. YANTA share links work here too, even from other YANTA servers.',
     linkInvalid: 'That does not look like a link.',
     linkAlready: 'Already subscribed as “{name}”.',
     linkChecking: 'Checking the link…',

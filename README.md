@@ -102,7 +102,40 @@ YANTA is designed so the cloud is a convenience, not a dependency:
 
 - **Storage**: local folder, Syncthing/Dropbox/iCloud, or your Google Drive.
 - **AI**: your own OpenRouter API key.
-- **Cloud**: the worker is in this repo — self-host it if you like.
+- **Cloud**: the worker is in this repo — self-host it if you like (below).
+
+## Self-hosting
+
+You need a Cloudflare account (the backend is a Worker with D1, R2 and a
+Durable Object) and a place for the static build.
+
+1. **Worker.** In `yanta-cloud-worker/wrangler.toml` enter your own D1 database
+   id and R2 bucket and set `APP_ORIGIN`, `PUBLIC_API_BASE_URL`,
+   `BILLING_PUBLIC_ORIGIN`, `FROM_EMAIL` and `RELAY_ALLOWED_ORIGINS` to your
+   addresses. Further app origins go into `ALLOWED_ORIGINS` (comma-separated).
+   Drop the `USAGE` binding if Analytics Engine is not enabled for your account.
+2. **Secrets** (`wrangler secret put`). `SESSION_SECRET` is required.
+   `RESEND_API_KEY` sends the login codes; without it they only appear in the
+   Worker log.
+3. `npm run db:migrate:remote`, then `npx wrangler deploy`. (`npm run deploy`
+   first compares the variables with those of an existing deployment.)
+4. **App.** Point the `/cloud-api` rewrite in `vercel.json` to your Worker; on
+   other hosts proxy `/cloud-api/*` there yourself (the login cookie needs app
+   and API on one site). Build with
+   `VITE_YANTA_SIGNALING_URL=wss://<your worker>/relay`.
+
+### Sharing with people on other servers
+
+Calendars, notes and folders can be shared between YANTA servers, yanta.page
+included, and edited together live. Send the link of the share. The other person
+pastes it into their own YANTA (*Calendar → Subscribe*, or anywhere on the
+dashboard), or opens it and chooses *Open in my own YANTA* in the share dialog.
+
+- The share stays on the server of whoever started it; the other side connects
+  to it directly, after confirming. That server sees their IP address and
+  encrypted data only.
+- Both servers need https and a version that supports this.
+- Invitations by e-mail address only reach accounts on the same server.
 
 ## License
 

@@ -479,6 +479,13 @@ function privacyDocument() {
         noch Ordnerstruktur noch Inhalte. Freigabelinks tragen ihren Schlüssel
         im URL-Fragment, das Browser nie an einen Server senden.
       </p>
+      <p>
+        YANTA lässt sich selbst betreiben. Treten Sie einer Freigabe bei, die
+        auf dem YANTA-Server eines anderen Betreibers liegt, verbindet sich Ihr
+        Gerät nach Ihrer Bestätigung direkt mit diesem Server. Er erhält dabei
+        Ihre IP-Adresse und die verschlüsselten Daten dieser Freigabe; für ihn
+        ist sein Betreiber verantwortlich.
+      </p>
 
       <h2>5. Empfänger und Auftragsverarbeiter</h2>
       <p>Je nachdem, welche Funktionen Sie nutzen, erreichen Daten:</p>

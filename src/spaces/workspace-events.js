@@ -289,7 +289,7 @@ export class WorkspaceEvents {
 
   asLocal(raw, field) {
     const record = safeJsonClone(raw);
-    if (!this.isOwner && record[field]) record[field] = mountedCategoryId(record[field], this.spaceId);
+    if (!this.isOwner && record[field]) record[field] = mountedCategoryId(record[field], this.spaceId, !!this.session.record.server);
     return record;
   }
 

@@ -247,7 +247,7 @@ export default {
     added: 'Hinzugefügt: {names}',
     linkTitle: 'Per Link',
     linkLabel: 'Kalender-Link',
-    linkHint: 'Jeder .ics- oder webcal-Link: Spielpläne, Müllabfuhr, ein öffentlicher Google-Kalender. Jedes Gerät lädt ihn über YANTA und hält ihn aktuell.',
+    linkHint: 'Jeder .ics- oder webcal-Link: Spielpläne, Müllabfuhr, ein öffentlicher Google-Kalender. Jedes Gerät lädt ihn über YANTA und hält ihn aktuell. Auch YANTA-Freigabelinks gehen hier, selbst von anderen YANTA-Servern.',
     linkInvalid: 'Das sieht nicht nach einem Link aus.',
     linkAlready: 'Schon abonniert als „{name}“.',
     linkChecking: 'Link wird geprüft …',

@@ -7144,7 +7144,7 @@ function memberShareForCategory(categoryId) {
     for (const [spaceId, record] of vaultSpacesMap()) {
       if (tombstones.has(spaceId)) continue;
       if (record?.sourceType !== 'calendar' || record.role === 'owner') continue;
-      if (mountedCategoryId(record.categoryId, spaceId) === id) return record;
+      if (mountedCategoryId(record.categoryId, spaceId, !!record.server) === id) return record;
     }
   } catch {}
 

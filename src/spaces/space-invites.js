@@ -38,7 +38,9 @@ const sent = spaceId => mailRows(KIND).filter(row => row.mine && row.message.ref
 // published theirs to us.
 registerContactSource(async () => {
   const found = [];
-  for (const spaceId of state.spaces.keys()) {
+  for (const [spaceId, { record }] of state.spaces) {
+    // Accounts of another server cannot be written to from here.
+    if (record.server) continue;
     for (const person of await spaceParticipants(spaceId)) {
       if (person.isMe) continue;
       const email = person.ids.find(id => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(id)) || '';

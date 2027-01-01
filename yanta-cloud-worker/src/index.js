@@ -1,4 +1,5 @@
 import { calendarInvites } from "./calendar-invites.js";
+import { anonymousRequest, hasRelayTicket, openCorsHeaders, openToAllOrigins, relayAddress } from "./foreign-spaces.js";
 import { fcmEndpoint, isFcmEndpoint, sendFcm } from "./fcm.js";
 import { inbox, pruneInbox, INBOX_ACCOUNT_CLEANUP } from "./inbox.js";
 import { SignalRelay, RELAY_PATH, RELAY_STATS_PATH, handleRelayRequest } from "./signal-relay.js";
@@ -1318,7 +1319,8 @@ function corsHeaders(env, req) {
   const allowed = allowedOrigins(env);
   if (!origin) return {};
   if (allowed.size && !allowed.has(origin)) {
-    return {};
+    const path = new URL(req.url).pathname;
+    return openToAllOrigins(req, path) ? openCorsHeaders(path) : {};
   }
   return {
     "access-control-allow-origin": origin,
@@ -8859,6 +8861,7 @@ async function handleGetSpace(env, req, url, headers) {
   }
 
   const meta = spaceMetaJson(access.space, access.role);
+  meta.relay = await relayAddress(url, spaceId, (value) => hashToken(env, value));
 
   if (access.role === "owner") {
     const stats = await spaceLinkStatsRow(env, spaceId).catch(() => null);
@@ -10340,12 +10343,13 @@ async function route(req, env) {
   // The relay speaks WebSocket, not the JSON API: no CORS preflight,
   // and its own origin rule (see signal-relay.js).
   if (url.pathname === RELAY_PATH || url.pathname === RELAY_STATS_PATH) {
-    return handleRelayRequest(req, env, url);
+    return handleRelayRequest(req, env, url, () => hasRelayTicket(url, (value) => hashToken(env, value)));
   }
 
   const headers = corsHeaders(env, req);
   if (!originAllowed(env, req)) {
-    return json({ error: "origin_not_allowed" }, 403, headers);
+    if (!openToAllOrigins(req, url.pathname)) return json({ error: "origin_not_allowed" }, 403, headers);
+    req = anonymousRequest(req);
   }
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers });

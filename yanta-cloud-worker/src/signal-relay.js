@@ -77,7 +77,7 @@ function originAllowed(env, req) {
  * Route hook for the Worker: handles the WebSocket upgrade and the
  * small public stats endpoint.
  */
-export function handleRelayRequest(req, env, url) {
+export async function handleRelayRequest(req, env, url, hasTicket) {
   if (!env.SIGNAL_RELAY) {
     return new Response('relay not configured\n', { status: 503 });
   }
@@ -92,7 +92,8 @@ export function handleRelayRequest(req, env, url) {
     return new Response('expected websocket\n', { status: 426 });
   }
 
-  if (!originAllowed(env, req)) {
+  // Another YANTA server whose user joined a share here (foreign-spaces.js).
+  if (!originAllowed(env, req) && !(await hasTicket())) {
     return new Response('origin not allowed\n', { status: 403 });
   }
 

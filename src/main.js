@@ -64,6 +64,7 @@ import {
   spaceSessionForNote,
   stopSpaceShare,
 } from './spaces/space-session.js';
+import { isForeignSpaceLink } from './spaces/space-server.js';
 
 import {
   openUnifiedShareModal,
@@ -1733,6 +1734,33 @@ function flushQueuedExcalidrawLibraryImport() {
   }
 }
 
+let joiningSpace = false;
+
+/** Joins a share while the app is running and shows it. */
+async function joinSpaceLink(url, previousUrl = '') {
+  if (joiningSpace) return;
+  joiningSpace = true;
+  try {
+    const opened = await handleSpaceUrl({ url });
+    if (opened?.noteId) {
+      await openNote(opened.noteId);
+      setView(opened.role === 'read' ? 'preview' : 'split');
+    } else if (opened?.sourceType === 'calendar') {
+      history.replaceState({}, '', '#calendar');
+      openCalendar({ push: false });
+    } else if (opened?.sourceType === 'folder' && opened.folderId) {
+      showDashboard({ folderId: opened.folderId, replace: true });
+    } else if (previousUrl && location.hash.startsWith('#space=')) {
+      // Declined or failed: the keys do not stay in the address bar.
+      history.replaceState(history.state, '', previousUrl);
+    }
+  } catch (err) {
+    console.warn('[YANTA Spaces] joining from link failed', err);
+  } finally {
+    joiningSpace = false;
+  }
+}
+
 /*
   Web Share Target: the service worker stashed the shared payload and
   303-redirected to /?share-target=1. We detect the flag, read+clear the
@@ -1885,27 +1913,10 @@ async function init() {
     it in): only the fragment changes, nothing reloads, and the link used
     to do nothing at all. Same handling as at boot.
   */
-  let joiningSpace = false;
-  window.addEventListener('hashchange', async (event) => {
-    if (joiningSpace || !String(event.newURL || '').includes('#space=')) return;
-    joiningSpace = true;
-    try {
-      const opened = await handleSpaceUrl({ url: event.newURL });
-      if (opened?.noteId) {
-        await openNote(opened.noteId);
-        setView(opened.role === 'read' ? 'preview' : 'split');
-      } else if (opened?.sourceType === 'calendar') {
-        history.replaceState({}, '', '#calendar');
-        openCalendar({ push: false });
-      } else if (opened?.sourceType === 'folder' && opened.folderId) {
-        showDashboard({ folderId: opened.folderId, replace: true });
-      }
-    } catch (err) {
-      console.warn('[YANTA Spaces] joining from link failed', err);
-    } finally {
-      joiningSpace = false;
-    }
+  window.addEventListener('hashchange', (event) => {
+    if (String(event.newURL || '').includes('#space=')) joinSpaceLink(event.newURL, event.oldURL);
   });
+  window.addEventListener('yanta-open-space-link', ({ detail }) => joinSpaceLink(detail));
 
   window.addEventListener('focus', () => consumePulseRoutineFrom('focus'));
   document.addEventListener('visibilitychange', () => {
@@ -2372,10 +2383,29 @@ async function init() {
   // setupCalendar();
   await syncRestore();
 
+  // Before a shared note opens: it puts its title into the header.
+  setupNoteChrome({
+    openShare: openUnifiedShareModal,
+    openImage: openImageModal,
+    openCitation: openCitationManager,
+    openIcon: openIconInsertPicker,
+    createDrawing: createDrawingAndInsert,
+    deleteNote: deleteCurrentNote,
+    exportNote: (note) => {
+      const n = note || state.notes.get(state.currentNoteId);
+      if (n) exportNoteAsMd(n);
+    },
+  });
+
   let sharedOpen = null;
 
   // A folder share opens ON the shared folder — see the routing below.
   let sharedFolderId = null;
+
+  // A share on another server asks first, which the splash would cover:
+  // the app opens as usual and joins at the end of the boot.
+  const foreignSpaceLink = isForeignSpaceLink(window.location.href) ? window.location.href : '';
+  if (foreignSpaceLink) history.replaceState({}, '', window.location.pathname + window.location.search);
 
   if (window.location.hash.startsWith('#space=')) {
     const spaceOpen = await handleSpaceUrl({
@@ -2416,19 +2446,6 @@ async function init() {
     await restoreSpaces();
   }
 
-  setupNoteChrome({
-    openShare: openUnifiedShareModal,
-    openImage: openImageModal,
-    openCitation: openCitationManager,
-    openIcon: openIconInsertPicker,
-    createDrawing: createDrawingAndInsert,
-    deleteNote: deleteCurrentNote,
-    exportNote: (note) => {
-      const n = note || state.notes.get(state.currentNoteId);
-      if (n) exportNoteAsMd(n);
-    },
-  });
-
   bootStage(t('boot.stage.almost'), 90);
 
   renderTree();
@@ -2439,7 +2456,10 @@ async function init() {
   // Dashboard is Home for normal app entry.
   // But direct note/share deep-links must respect browser Back:
   // Back should return to the previous website/history entry, not force Dashboard.
-  if (!sharedOpen?.noteId) {
+  if (sharedOpen?.noteId) {
+    // Already open; without the surface it has no title and no toolbar.
+    hideDashboard({ push: false });
+  } else {
     const route = parseAppHash();
 
     if (sharedFolderId && state.folders.has(sharedFolderId)) {
@@ -2702,6 +2722,8 @@ async function init() {
 
   // Same for a widget or launcher shortcut that cold-started the app.
   consumeNativeQuickAction();
+
+  if (foreignSpaceLink) joinSpaceLink(foreignSpaceLink);
 
   // Opt-in semantic index: no-op unless enabled; starts in idle time.
   import('./semantic/semantic-index.js')

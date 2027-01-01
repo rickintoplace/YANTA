@@ -638,7 +638,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .app[data-view="edit"] .panes { grid-template-columns: 1fr; }
 .app[data-view="edit"] .pane-preview, .app[data-view="edit"] .divider { display: none; }
 .app[data-view="preview"] .panes { grid-template-columns: 1fr; }
-.app[data-view="preview"] .pane-edit, .app[data-view="preview"] .divider { display: none; }
+/* By id: calendar.css gives #paneEdit a display of its own. */
+.app[data-view="preview"] #paneEdit, .app[data-view="preview"] .divider { display: none; }
 
 .pane {
   overflow-y: auto;

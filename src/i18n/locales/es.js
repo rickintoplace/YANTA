@@ -247,7 +247,7 @@ export default {
     added: 'Añadido: {names}',
     linkTitle: 'Por enlace',
     linkLabel: 'Enlace del calendario',
-    linkHint: 'Cualquier enlace .ics o webcal: calendarios de partidos, recogida de basura, un calendario público de Google. Cada dispositivo lo descarga a través de YANTA y lo mantiene al día.',
+    linkHint: 'Cualquier enlace .ics o webcal: calendarios de partidos, recogida de basura, un calendario público de Google. Cada dispositivo lo descarga a través de YANTA y lo mantiene al día. También valen los enlaces compartidos de YANTA, incluso de otros servidores.',
     linkInvalid: 'Eso no parece un enlace.',
     linkAlready: 'Ya suscrito como «{name}».',
     linkChecking: 'Comprobando el enlace…',

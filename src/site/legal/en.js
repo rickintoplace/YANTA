@@ -449,6 +449,12 @@ function privacyDocument() {
         contents. Share links carry their key in the URL fragment, which
         browsers never send to a server.
       </p>
+      <p>
+        YANTA can be self-hosted. If you join a share that is on a YANTA server
+        run by someone else, your device connects directly to that server after
+        you confirm. It receives your IP address and the encrypted data of that
+        share; its operator is responsible for it.
+      </p>
 
       <h2>5. Recipients and processors</h2>
       <p>Depending on which features you use, data reaches:</p>

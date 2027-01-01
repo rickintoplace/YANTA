@@ -24,6 +24,7 @@ import { openSurface } from '../ui/surface.js';
 import { draftEventFromText } from '../calendar-text-event.js';
 import { dateOrderForLocale } from '../calendar-text-parse.js';
 import { planEventText, planLabel, runEventPlan } from './event-text-actions.js';
+import { openSpaceLink } from '../spaces/space-server.js';
 import { isLikelyRecipeUrl, isUsableRecipe, parseRecipeText } from '../recipes/recipe-parse.js';
 
 const raf = () => new Promise((r) => requestAnimationFrame(r));
@@ -410,6 +411,9 @@ async function runTarget(id, shaped) {
  * @param {{title?:string,text?:string,url?:string,files?:File[]}} payload
  */
 export function openShareRouter(payload) {
+  // A YANTA share somebody sent: there is one thing to do with it.
+  if (openSpaceLink(payload?.url) || openSpaceLink(payload?.text)) return Promise.resolve(true);
+
   return new Promise((resolve) => {
     const shaped = shapePayload(payload);
     let dialog = null;

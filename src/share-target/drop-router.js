@@ -2,6 +2,7 @@
 // YANTA — text dropped into the app from elsewhere
 //
 // Mark text in a browser, a mail or a chat and drag it onto YANTA:
+//   - a YANTA share link opens the share;
 //   - a feed or a YouTube channel link becomes a source, right away;
 //   - text that names a moment opens the event editor, filled in
 //     (the same parser and second look as the share sheet);
@@ -26,6 +27,7 @@ import { dateOrderForLocale } from '../calendar-text-parse.js';
 import { handleEventText } from './share-router.js';
 import { isUsableRecipe, parseRecipeText, recipeUrlKind } from '../recipes/recipe-parse.js';
 import { isRecipesFolder } from '../recipes/recipe-folder.js';
+import { openSpaceLink } from '../spaces/space-server.js';
 
 const TITLE_MAX = 80;
 
@@ -133,6 +135,8 @@ function looksLikeRecipe(text) {
 export async function routeDroppedText({ text = '', uriList = '', folderId = undefined, date = '' } = {}) {
   const source = String(text || '').trim() || String(uriList || '').trim();
   if (!source) return null;
+
+  if (openSpaceLink(source) || openSpaceLink(uriList)) return 'space';
 
   const url = droppedUrl(source, uriList);
   const targetFolder = folderId !== undefined ? folderId : (state.dashboardFolderId || null);
